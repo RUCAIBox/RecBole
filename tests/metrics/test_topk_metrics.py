@@ -179,14 +179,11 @@ class TestTopKMetrics(unittest.TestCase):
         )
 
 
-
 class TestNoNumpyAliasPatch(unittest.TestCase):
     def test_metrics_do_not_rely_on_removed_numpy_aliases(self):
         # np.float/np.bool were removed in NumPy 1.24; the metrics must not
         # need Config to monkey-patch them back onto the numpy module.
-        from packaging.version import parse as parse_version
-
-        if parse_version(np.__version__) >= parse_version("1.24"):
+        if np.lib.NumpyVersion(np.__version__) >= "1.24.0":
             self.assertFalse(hasattr(np, "float"))
             self.assertFalse(hasattr(np, "bool"))
         for name in ["mrr", "map", "ndcg"]:
