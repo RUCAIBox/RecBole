@@ -179,5 +179,34 @@ class TestTopKMetrics(unittest.TestCase):
         )
 
 
+
+class TestNoNumpyAliasPatch(unittest.TestCase):
+    def test_metrics_do_not_rely_on_removed_numpy_aliases(self):
+        # np.float/np.bool were removed in NumPy 1.24; the metrics must not
+        # need Config to monkey-patch them back onto the numpy module.
+        from packaging.version import parse as parse_version
+
+        if parse_version(np.__version__) >= parse_version("1.24"):
+            self.assertFalse(hasattr(np, "float"))
+            self.assertFalse(hasattr(np, "bool"))
+        for name in ["mrr", "map", "ndcg"]:
+            Metric = metrics_dict[name](config)
+            if name == "mrr":
+                result = Metric.metric_info(pos_idx)
+            else:
+                result = Metric.metric_info(pos_idx, pos_len)
+            self.assertEqual(result.shape, pos_idx.shape)
+            self.assertTrue(np.isfinite(result).all())
+
+    def test_gauc_without_removed_numpy_aliases(self):
+        Metric = metrics_dict["gauc"](config)
+        result = Metric.metric_info(
+            pos_rank_sum=np.array([[3.0], [1.0]]),
+            user_len_list=np.array([4, 4]),
+            pos_len_list=np.array([2, 1]),
+        )
+        self.assertTrue(np.isfinite(result))
+
+
 if __name__ == "__main__":
     unittest.main()
