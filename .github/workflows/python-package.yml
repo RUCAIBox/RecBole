@@ -64,7 +64,7 @@ jobs:
         python -m pytest -v tests/evaluation_setting
     - name: Test model
       run: |
-        python -m pytest -v tests/model/test_model_auto.py
+        python -m pytest -v tests/model/test_model_auto.py tests/model/test_bert4rec_loss.py
         python -m pytest -v tests/model/test_enmf_loss.py
     - name: Test config
       run: |

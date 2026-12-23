@@ -180,6 +180,7 @@ class BERT4Rec(SequentialRecommender):
         # only calculate loss for masked position
         seq_output = torch.bmm(pred_index_map, seq_output)  # [B mask_len H]
 
+        # Position zero is valid; padding is identified by the target item ID.
         if self.loss_type == "BPR":
             pos_items_emb = self.item_embedding(pos_items)  # [B mask_len H]
             neg_items_emb = self.item_embedding(neg_items)  # [B mask_len H]
@@ -191,7 +192,7 @@ class BERT4Rec(SequentialRecommender):
                 torch.sum(seq_output * neg_items_emb, dim=-1)
                 + self.output_bias[neg_items]
             )  # [B mask_len]
-            targets = (masked_index > 0).float()
+            targets = (pos_items > 0).float()
             loss = -torch.sum(
                 torch.log(1e-14 + torch.sigmoid(pos_score - neg_score)) * targets
             ) / torch.sum(targets)
@@ -204,7 +205,7 @@ class BERT4Rec(SequentialRecommender):
                 torch.matmul(seq_output, test_item_emb.transpose(0, 1))
                 + self.output_bias
             )  # [B mask_len item_num]
-            targets = (masked_index > 0).float().view(-1)  # [B*mask_len]
+            targets = (pos_items > 0).float().view(-1)  # [B*mask_len]
 
             loss = torch.sum(
                 loss_fct(logits.view(-1, test_item_emb.size(0)), pos_items.view(-1))

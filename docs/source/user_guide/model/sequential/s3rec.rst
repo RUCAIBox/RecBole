@@ -52,14 +52,14 @@ Running with RecBole
 - ``layer_norm_eps (float)``: A value added to the denominator for numerical stability. Defaults to ``1e-12``.
 - ``initializer_range (float)`` : The standard deviation for normal initialization. Defaults to ``0.02``.
 - ``mask_ratio (float)`` : The probability for a item replaced by MASK token. Defaults to ``0.2``.
-- ``aap_weight (float)`` : The weight for Associated Attribute Prediction loss. Defaults to ``1.0``.
-- ``mip_weight (float)`` : The weight for Masked Item Prediction loss. Defaults to ``0.2``.
+- ``aap_weight (float)`` : The weight for Associated Attribute Prediction loss. Defaults to ``0.2``.
+- ``mip_weight (float)`` : The weight for Masked Item Prediction loss. Defaults to ``1.0``.
 - ``map_weight (float)`` : The weight for Masked Attribute Prediction loss. Defaults to ``1.0``.
 - ``sp_weight (float)`` : The weight for Segment Prediction loss. Defaults to ``0.5``.
 - ``train_stage (str)`` : The training stage. Defaults to ``'pretrain'``. Range in ``['pretrain', 'finetune']``.
 - ``item_attribute (str)`` : The item features used as attributes for pre-training. Defaults to ``'class'`` for ml-100k dataset.
 - ``pretrain_epochs (int)`` : The epochs of pre-training. Defaults to '500'.
-- ``save_step (int)`` : Save pre-trained model every ``save_step`` pre-training epochs. Defaults to ``10``.
+- ``save_step (int)`` : Save a checkpoint every ``save_step`` pre-training epochs. Defaults to ``50``.
 - ``pre_model_path (str)`` : The path of pretrained model. Defaults to ``''``.
 - ``loss_type (str)`` : The type of loss function. If it is set to ``'CE'``, the training task is regarded as a multi-classification task and the target item is the ground truth. In this way, negative sampling is not needed. If it is set to ``'BPR'``, the training task will be optimized in the pair-wise way, which maximizes the difference between the positive item and the negative one. In this way, negative sampling is necessary, such as setting ``--train_neg_sample_args="{'distribution': 'uniform', 'sample_num': 1}"``. Defaults to ``'CE'``. Range in ``['BPR', 'CE']``.
 
@@ -75,6 +75,7 @@ Running with RecBole
    config_dict = {
        'train_stage': 'pretrain',
        'save_step': 10,
+       'train_neg_sample_args': None,
    }
    run_recbole(model='S3Rec', dataset='ml-100k',
         config_dict=config_dict, saved=False)
@@ -108,9 +109,7 @@ And then:
 
 **Notes:**
 
-- In the pre-training stage, the pre-trained model would be saved every 10 epochs, named as ``S3Rec-[dataset_name]-[pretrain_epochs].pth`` (e.g. S3Rec-ml-100k-100.pth) and saved to ``./saved/``.
-
-- In the fine-tuning stage, please make sure that the pre-trained model path is existed.
+- The example sets ``save_step`` to ``10``, so pre-training saves a checkpoint every 10 epochs in ``./saved/``. The fine-tuning example loads the checkpoint from epoch 100, ``S3Rec-ml-100k-100.pth``.
 
 Tuning Hyper Parameters
 -------------------------
