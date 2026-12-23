@@ -22,8 +22,6 @@ from recbole.model.abstract_recommender import SequentialRecommender
 from recbole.model.loss import BPRLoss
 from recbole.utils import InputType
 
-torch.autograd.set_detect_anomaly(True)
-
 
 class SINE(SequentialRecommender):
     input_type = InputType.PAIRWISE
