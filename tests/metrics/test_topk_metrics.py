@@ -13,8 +13,13 @@ import sys
 import unittest
 
 sys.path.append(os.getcwd())
+from collections import Counter
+from types import SimpleNamespace
+
 import numpy as np
+import torch
 from recbole.config import Config
+from recbole.evaluator import Collector, Evaluator
 from recbole.evaluator.register import metrics_dict
 
 parameters_dict = {
@@ -177,6 +182,45 @@ class TestTopKMetrics(unittest.TestCase):
                 ]
             ).tolist(),
         )
+
+    def test_collected_data_based_metrics(self):
+        # the resources collected from the training data are plain Python
+        # objects (an int and a Counter), not tensors
+        collector_config = {
+            "metrics": [
+                "ItemCoverage",
+                "GiniIndex",
+                "AveragePopularity",
+                "TailPercentage",
+            ],
+            "metric_decimal_place": 4,
+            "eval_args": {"mode": "full"},
+            "topk": [2],
+            "tail_ratio": 0.5,
+            "device": "cpu",
+            "ITEM_ID_FIELD": "item_id",
+            "USER_ID_FIELD": "user_id",
+        }
+        item_counter = Counter({1: 10, 2: 4, 3: 2})
+        train_data = SimpleNamespace(
+            dataset=SimpleNamespace(num=lambda field: 4, item_counter=item_counter)
+        )
+        collector = Collector(collector_config)
+        collector.data_collect(train_data)
+        evaluator = Evaluator(collector_config)
+        # top-2 items are [1, 2] for the first user and [2, 3] for the second one
+        scores = torch.tensor([[0.1, 0.9, 0.8, 0.2], [0.3, 0.2, 0.9, 0.7]])
+        expected = {
+            "itemcoverage@2": 3 / 4,
+            "giniindex@2": ((-1) * 1 + 1 * 1 + 3 * 2) / (4 * 4),
+            "averagepopularity@2": ((10 + 4) / 2 + (4 + 2) / 2) / 2,
+            "tailpercentage@2": (0 / 2 + 1 / 2) / 2,
+        }
+        # the data resources have to survive from one evaluation to the next
+        for _ in range(2):
+            collector.eval_batch_collect(scores, None, None, None)
+            result = evaluator.evaluate(collector.get_data_struct())
+            self.assertEqual(dict(result), expected)
 
 
 if __name__ == "__main__":
