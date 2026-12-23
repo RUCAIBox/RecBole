@@ -1068,6 +1068,27 @@ class TestInteraction:
         assert float_tensor.item() == pytest.approx(1.5)
         assert int_tensor.item() == 2
 
+    def test_fill_nan_float_seq(self):
+        # Regression: _fill_nan used the removed np.float alias for
+        # FLOAT_SEQ fields, raising AttributeError on NumPy >= 1.24.
+        import pandas as pd
+
+        from recbole.data.dataset import Dataset
+        from recbole.utils import FeatureType
+
+        dataset = Dataset.__new__(Dataset)
+        dataset.logger = logging.getLogger(__name__)
+        dataset.feat_name_list = ["item_feat"]
+        dataset.field2type = {"vec": FeatureType.FLOAT_SEQ}
+        dataset.item_feat = pd.DataFrame({"vec": [np.array([1.0, 2.0]), float("nan")]})
+
+        dataset._fill_nan()
+
+        filled = dataset.item_feat["vec"].iloc[1]
+        assert isinstance(filled, np.ndarray)
+        assert filled.dtype == float
+        assert filled.size == 0
+
 
 if __name__ == "__main__":
     pytest.main()
