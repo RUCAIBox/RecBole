@@ -11,6 +11,7 @@
 import logging
 import os
 
+import numpy as np
 import pytest
 
 from recbole.config import Config
@@ -1055,6 +1056,17 @@ class TestKGDataset:
         dataset = new_dataset(config_dict=config_dict)
         assert dataset.entity_num == 7
         assert dataset.relation_num == 5
+
+
+class TestInteraction:
+    def test_numpy_scalar_conversion(self):
+        from recbole.data.interaction import _convert_to_tensor
+
+        float_tensor = _convert_to_tensor(np.array([np.float32(1.5)]))
+        int_tensor = _convert_to_tensor(np.array([np.int32(2)]))
+
+        assert float_tensor.item() == pytest.approx(1.5)
+        assert int_tensor.item() == 2
 
 
 if __name__ == "__main__":
