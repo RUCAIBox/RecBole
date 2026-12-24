@@ -11,6 +11,7 @@
 import logging
 import os
 
+import numpy as np
 import pytest
 
 from recbole.config import Config
@@ -1055,6 +1056,38 @@ class TestKGDataset:
         dataset = new_dataset(config_dict=config_dict)
         assert dataset.entity_num == 7
         assert dataset.relation_num == 5
+
+
+class TestInteraction:
+    def test_numpy_scalar_conversion(self):
+        from recbole.data.interaction import _convert_to_tensor
+
+        float_tensor = _convert_to_tensor(np.array([np.float32(1.5)]))
+        int_tensor = _convert_to_tensor(np.array([np.int32(2)]))
+
+        assert float_tensor.item() == pytest.approx(1.5)
+        assert int_tensor.item() == 2
+
+    def test_fill_nan_float_seq(self):
+        # Regression: _fill_nan used the removed np.float alias for
+        # FLOAT_SEQ fields, raising AttributeError on NumPy >= 1.24.
+        import pandas as pd
+
+        from recbole.data.dataset import Dataset
+        from recbole.utils import FeatureType
+
+        dataset = Dataset.__new__(Dataset)
+        dataset.logger = logging.getLogger(__name__)
+        dataset.feat_name_list = ["item_feat"]
+        dataset.field2type = {"vec": FeatureType.FLOAT_SEQ}
+        dataset.item_feat = pd.DataFrame({"vec": [np.array([1.0, 2.0]), float("nan")]})
+
+        dataset._fill_nan()
+
+        filled = dataset.item_feat["vec"].iloc[1]
+        assert isinstance(filled, np.ndarray)
+        assert filled.dtype == float
+        assert filled.size == 0
 
 
 if __name__ == "__main__":
