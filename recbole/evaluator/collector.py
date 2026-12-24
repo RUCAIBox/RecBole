@@ -223,8 +223,10 @@ class Collector(object):
         """Get all the evaluation resource that been collected.
         And reset some of outdated resource.
         """
-        for key in self.data_struct._data_dict:
-            self.data_struct._data_dict[key] = self.data_struct._data_dict[key].cpu()
+        for key, value in self.data_struct._data_dict.items():
+            # resources collected from the data (e.g. `data.num_items`) are not tensors
+            if isinstance(value, torch.Tensor):
+                self.data_struct._data_dict[key] = value.cpu()
         returned_struct = copy.deepcopy(self.data_struct)
         for key in ["rec.topk", "rec.meanrank", "rec.score", "rec.items", "data.label"]:
             if key in self.data_struct:
