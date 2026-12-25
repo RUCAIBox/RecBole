@@ -725,9 +725,9 @@ class Dataset(torch.utils.data.Dataset):
         dis_info = {}
 
         if self.config["discretization"]:
-            dis_info = self.config["discretization"]
+            dis_info = dict(self.config["discretization"])
 
-            for field in dis_info.keys():
+            for field in list(dis_info.keys()):
                 if field not in self.field2type:
                     raise ValueError(f"Field [{field}] does not exist.")
                 if field not in self.config["numerical_features"]:
