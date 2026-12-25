@@ -705,6 +705,44 @@ class TestDataset:
         assert len(valid_dataset.inter_feat) == 0
         assert len(test_dataset.inter_feat) == 4 + 0 + 1 + 1 + 1 + 1 + 2 + 2
 
+    def test_TS_811_under_RO_and_TO(self):
+        # TS must select rows by timestamp even under RO (the default
+        # ordering), which shuffles rows before splitting. In
+        # build_dataset, item_id == timestamp for every user and the
+        # 90th-percentile boundary of all timestamps is 14, so only
+        # user 1's interactions at t=15..20 belong in test.
+        for order in ["RO", "TO"]:
+            config_dict = {
+                "model": "BPR",
+                "dataset": "build_dataset",
+                "data_path": current_path,
+                "load_col": None,
+                "eval_args": {
+                    "split": {"TS": [0.8, 0.1, 0.1]},
+                    "order": order,
+                    "mode": "labeled",
+                },
+            }
+            train_dataset, valid_dataset, test_dataset = split_dataset(
+                config_dict=config_dict
+            )
+            assert sorted(
+                train_dataset.inter_feat[train_dataset.time_field].tolist()
+            ) == sorted(
+                list(range(1, 13))
+                + [1]
+                + [1, 2]
+                + list(range(1, 5))
+                + list(range(1, 9)) * 2
+                + list(range(1, 10))
+            )
+            assert sorted(
+                valid_dataset.inter_feat[valid_dataset.time_field].tolist()
+            ) == [1, 2, 3, 5, 9, 9, 10, 10, 11, 13, 14]
+            assert sorted(
+                test_dataset.inter_feat[test_dataset.time_field].tolist()
+            ) == list(range(15, 21))
+
 
 class TestSeqDataset:
     def test_seq_leave_one_out(self):

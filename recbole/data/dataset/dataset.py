@@ -1763,11 +1763,15 @@ class Dataset(torch.utils.data.Dataset):
 
         for grouped_index in grouped_inter_feat_index:
             grouped_index = np.array(grouped_index)
-            grouped_inter_feat = self.inter_feat[grouped_index]
-            grouped_inter_feat.sort(by=self.time_field)
+            # Sort the row indices themselves by time, so the mask below
+            # selects the rows it was computed from regardless of the
+            # ordering (RO/TO) applied before splitting.
+            grouped_index = grouped_index[
+                np.argsort(all_times[grouped_index], kind="stable")
+            ]
 
             # Split into training/validation and test sets based on the global temporal boundary
-            times = grouped_inter_feat[self.time_field].numpy()
+            times = all_times[grouped_index]
             train_valid_mask = times <= global_temporal_boundary
             test_mask = ~train_valid_mask
 
