@@ -824,16 +824,14 @@ class Dataset(torch.utils.data.Dataset):
                     self.logger.warning(
                         f"In {name}_feat, line {list(dropped_feat + 2)}, {field} do not exist, so they will be removed."
                     )
-                    feat.drop(feat.index[dropped_feat], inplace=True)
+                    feat.drop(dropped_feat, inplace=True)
             if field is not None:
                 dropped_inter = self.inter_feat.index[self.inter_feat[field].isnull()]
                 if len(dropped_inter):
                     self.logger.warning(
                         f"In inter_feat, line {list(dropped_inter + 2)}, {field} do not exist, so they will be removed."
                     )
-                    self.inter_feat.drop(
-                        self.inter_feat.index[dropped_inter], inplace=True
-                    )
+                    self.inter_feat.drop(dropped_inter, inplace=True)
 
     def _remove_duplication(self):
         """Remove duplications in inter_feat.
