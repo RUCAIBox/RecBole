@@ -1,0 +1,6 @@
+user_id:token	item_id:token	timestamp:float
+	i1	1
+u1	i1	2
+u1		3
+u2	i2	4
+u3	i3	5

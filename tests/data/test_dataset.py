@@ -46,6 +46,23 @@ class TestDataset:
         assert len(dataset.user_feat) == 3
         assert len(dataset.item_feat) == 3
 
+    def test_filter_nan_user_or_item_with_non_contiguous_index(self):
+        # Dropping rows without user_id leaves gaps in the index of inter_feat, and so does
+        # dropping duplicated users in user_feat.
+        config_dict = {
+            "model": "BPR",
+            "dataset": "filter_nan_non_contiguous_index",
+            "data_path": current_path,
+            "load_col": None,
+        }
+        dataset = new_dataset(config_dict=config_dict)
+        inter_feat = dataset.inter_feat
+        users = dataset.id2token("user_id", inter_feat["user_id"].values).tolist()
+        items = dataset.id2token("item_id", inter_feat["item_id"].values).tolist()
+        assert list(zip(users, items)) == [("u1", "i1"), ("u2", "i2"), ("u3", "i3")]
+        assert inter_feat["timestamp"].tolist() == [2, 4, 5]
+        assert dataset.field2id_token["user_id"].tolist() == ["[PAD]", "u1", "u2", "u3"]
+
     def test_remove_duplication_by_first(self):
         config_dict = {
             "model": "BPR",
