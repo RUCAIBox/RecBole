@@ -9,9 +9,12 @@ Covers:
   - with and without context towers
 """
 
+import math
+import types
 import unittest
 
 import torch
+import torch.nn as nn
 
 from recbole.model.sequential_recommender.difsasrec import DIFSASRec
 from recbole.utils import FeatureType
@@ -78,6 +81,11 @@ class _MockConfig(dict):
             "loss_type": "CE",
             "context_fields": [],
             "context_compression_ratio": 0.5,
+            "selected_features": [],
+            "pooling_mode": "mean",
+            "attribute_hidden_size": [64],
+            "lamdas": [0.1],
+            "attribute_predictor": "",
         }
         if extra:
             defaults.update(extra)
@@ -236,6 +244,52 @@ class TestDIFSASRecWithContextTowers(unittest.TestCase):
             model.context_lookup["feat_a"].weight.grad,
             "context_lookup weights should be frozen (requires_grad=False)",
         )
+
+
+class TestDIFSASRecAttributeLoss(unittest.TestCase):
+    """AAP loss follows AIM-SE/DIF-SR sasrecd.py: BCE, padding class skipped."""
+
+    def _stub(self, n_attr=4):
+        stub = types.SimpleNamespace(
+            selected_features=["cat"],
+            ap=[nn.Linear(2, n_attr)],
+            n_attributes={"cat": n_attr},
+            lamdas=[2.0],
+            attribute_loss_fct=nn.BCEWithLogitsLoss(reduction="none"),
+        )
+        with torch.no_grad():
+            stub.ap[0].weight.zero_()
+            stub.ap[0].bias.zero_()
+        return stub
+
+    def test_padding_column_is_ignored_and_lamda_applied(self):
+        stub = self._stub()
+        seq_output = torch.zeros(2, 2)
+        # zero logits -> BCE per cell is log(2) for every column (labels 0/1)
+        # TOKEN_SEQ labels with many padding tokens must not change the loss
+        few_pad = {"cat": torch.tensor([[1, 2, 0], [3, 0, 0]])}
+        many_pad = {"cat": torch.tensor([[1, 2, 0, 0, 0], [3, 0, 0, 0, 0]])}
+        loss_a = DIFSASRec._attribute_loss(stub, seq_output, few_pad)
+        loss_b = DIFSASRec._attribute_loss(stub, seq_output, many_pad)
+        self.assertAlmostEqual(loss_a.item(), 2.0 * math.log(2), places=5)
+        self.assertAlmostEqual(loss_a.item(), loss_b.item(), places=6)
+
+    def test_padding_column_logits_do_not_affect_loss(self):
+        stub = self._stub()
+        with torch.no_grad():
+            stub.ap[0].bias[0] = 50.0  # huge logit only for the padding class
+        seq_output = torch.zeros(2, 2)
+        loss = DIFSASRec._attribute_loss(
+            stub, seq_output, {"cat": torch.tensor([1, 2])}
+        )
+        self.assertAlmostEqual(loss.item(), 2.0 * math.log(2), places=5)
+
+    def test_single_valued_token_feature(self):
+        stub = self._stub()
+        loss = DIFSASRec._attribute_loss(
+            stub, torch.zeros(3, 2), {"cat": torch.tensor([1, 2, 3])}
+        )
+        self.assertTrue(torch.isfinite(loss))
 
 
 if __name__ == "__main__":

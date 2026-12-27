@@ -320,6 +320,8 @@ class DIFSASRec(SequentialRecommender):
         self.layer_norm_eps = config["layer_norm_eps"]
         self.initializer_range = config["initializer_range"]
         self.dif_fusion_type = config["dif_fusion_type"]
+        self.lamdas = config["lamdas"]
+        self.attribute_predictor = config["attribute_predictor"]
         self.loss_type = config["loss_type"]
 
         # -- optional context --
@@ -398,6 +400,38 @@ class DIFSASRec(SequentialRecommender):
             )
             tower_hidden_sizes[feature] = size
 
+        # -- Auxiliary Attribute Prediction (AAP), as in AIM-SE/DIF-SR sasrecd.py --
+        if self.attribute_predictor not in ("", "not", "linear", "MLP"):
+            raise ValueError(
+                "attribute_predictor must be one of '', 'not', 'linear', 'MLP'; "
+                f"got {self.attribute_predictor!r}"
+            )
+        self.use_aap = self.attribute_predictor in ("linear", "MLP")
+        if self.use_aap:
+            if not self.selected_features:
+                raise ValueError(
+                    "attribute_predictor requires selected_features (AAP predicts "
+                    "the attributes of the target item)."
+                )
+            if len(self.lamdas) < len(self.selected_features):
+                raise ValueError("lamdas must give one weight per selected feature")
+            self.n_attributes = {
+                f: len(dataset.field2token_id[f]) for f in self.selected_features
+            }
+            self.ap = nn.ModuleList()
+            for f in self.selected_features:
+                if self.attribute_predictor == "linear":
+                    self.ap.append(nn.Linear(self.hidden_size, self.n_attributes[f]))
+                else:
+                    self.ap.append(
+                        nn.Sequential(
+                            nn.Linear(self.hidden_size, self.hidden_size),
+                            nn.BatchNorm1d(self.hidden_size),
+                            nn.ReLU(),
+                            nn.Linear(self.hidden_size, self.n_attributes[f]),
+                        )
+                    )
+
         # -- DIF transformer encoder --
         self.dif_encoder = _DIFTransformerEncoder(
             n_layers=self.n_layers,
@@ -420,6 +454,7 @@ class DIFSASRec(SequentialRecommender):
             self.loss_fct = BPRLoss()
         elif self.loss_type == "CE":
             self.loss_fct = nn.CrossEntropyLoss()
+            self.attribute_loss_fct = nn.BCEWithLogitsLoss(reduction="none")
         else:
             raise NotImplementedError("Make sure 'loss_type' in ['BPR', 'CE']!")
 
@@ -491,6 +526,26 @@ class DIFSASRec(SequentialRecommender):
         seq_output = self.gather_indexes(output, item_seq_len - 1)
         return seq_output  # [B, H]
 
+    def _attribute_loss(self, seq_output, interaction):
+        """Auxiliary attribute prediction loss (multi-label BCE per feature).
+
+        Predicts every selected attribute of the target item from the sequence
+        representation. Column 0 (the ``[PAD]`` class) is excluded from the mean,
+        and sequence-valued attributes are multi-hot encoded (summed over tokens).
+        """
+        total = 0
+        for i, (feature, predictor) in enumerate(zip(self.selected_features, self.ap)):
+            logits = predictor(seq_output)  # [B, n_attributes]
+            labels = nn.functional.one_hot(
+                interaction[feature].long(), num_classes=self.n_attributes[feature]
+            )
+            if labels.dim() > 2:  # TOKEN_SEQ -> multi-hot
+                labels = labels.sum(dim=1)
+            labels = labels.float()
+            loss = self.attribute_loss_fct(logits, labels)
+            total = total + self.lamdas[i] * torch.mean(loss[:, 1:])  # skip padding
+        return total
+
     def calculate_loss(self, interaction):
         item_seq = interaction[self.ITEM_SEQ]
         item_seq_len = interaction[self.ITEM_SEQ_LEN]
@@ -507,7 +562,10 @@ class DIFSASRec(SequentialRecommender):
         else:  # CE
             test_item_emb = self.item_embedding.weight
             logits = torch.matmul(seq_output, test_item_emb.transpose(0, 1))
-            return self.loss_fct(logits, pos_items)
+            loss = self.loss_fct(logits, pos_items)
+            if self.use_aap:
+                loss = loss + self._attribute_loss(seq_output, interaction)
+            return loss
 
     def predict(self, interaction):
         item_seq = interaction[self.ITEM_SEQ]

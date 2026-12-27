@@ -866,6 +866,27 @@ class TestSequentialRecommender(unittest.TestCase):
         }
         quick_test(config_dict)
 
+    def test_difsasrec_with_aap_linear(self):
+        config_dict = {
+            "model": "DIFSASRec",
+            "selected_features": ["class"],
+            "attribute_predictor": "linear",
+            "lamdas": [0.1],
+            "train_neg_sample_args": None,
+        }
+        quick_test(config_dict)
+
+    def test_difsasrec_with_aap_mlp_multiple_features(self):
+        config_dict = {
+            "model": "DIFSASRec",
+            "selected_features": ["class", "release_year"],
+            "attribute_hidden_size": [32, 32],
+            "attribute_predictor": "MLP",
+            "lamdas": [0.1, 0.1],
+            "train_neg_sample_args": None,
+        }
+        quick_test(config_dict)
+
     # def test_gru4reckg(self):
     #     config_dict = {
     #         'model': 'GRU4RecKG',

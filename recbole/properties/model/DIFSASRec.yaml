@@ -13,4 +13,6 @@ context_compression_ratio: 0.5      # (float) Compression ratio applied to each 
 selected_features: []               # (list of str) Item feature fields (TOKEN / TOKEN_SEQ / FLOAT ...) embedded and used as extra decoupled attention towers.
 pooling_mode: 'mean'                # (str) Intra-feature pooling for sequence features. Range in ['mean', 'max', 'sum'].
 attribute_hidden_size: [64]         # (list of int) Embedding size of each entry of selected_features.
+attribute_predictor: ''              # (str) AAP head on the sequence output. Range in ['', 'not', 'linear', 'MLP']; '' / 'not' disables it. Needs selected_features and loss_type CE.
+lamdas: [0.1]                       # (list of float) AAP loss weight for each entry of selected_features.
 loss_type: 'CE'                     # (str) The type of loss function. Range in ['BPR', 'CE'].
