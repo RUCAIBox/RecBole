@@ -123,3 +123,13 @@ def test_prediction_keeps_history_when_mask_fits(model_and_transform):
     torch.testing.assert_close(
         model.predict(interaction), expected[torch.arange(3), items]
     )
+
+
+def test_reconstruct_test_data_with_column_lengths(model_and_transform):
+    model, _, _ = model_and_transform
+    sequences = torch.tensor([[1, 0], [2, 3]], dtype=torch.int16)
+    lengths = torch.tensor([[1], [2]])
+    expected = torch.tensor([[1, model.mask_token], [3, model.mask_token]])
+    torch.testing.assert_close(
+        model.reconstruct_test_data(sequences, lengths), expected
+    )

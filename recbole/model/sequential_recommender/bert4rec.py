@@ -108,10 +108,12 @@ class BERT4Rec(SequentialRecommender):
 
     def reconstruct_test_data(self, item_seq, item_seq_len):
         """Append a mask, dropping the oldest item only for full histories."""
+        item_seq_len = item_seq_len.reshape(item_seq.size(0), 1)
         full = item_seq_len == item_seq.size(1)
-        padded = nn.functional.pad(item_seq, (0, 1))
-        padded.scatter_(1, item_seq_len.unsqueeze(1), self.mask_token)
-        return torch.where(full.unsqueeze(1), padded[:, 1:], padded[:, :-1])
+        padding = item_seq.new_zeros((item_seq.size(0), 1), dtype=torch.long)
+        padded = torch.cat((item_seq, padding), dim=1)
+        padded.scatter_(1, item_seq_len, self.mask_token)
+        return torch.where(full, padded[:, 1:], padded[:, :-1])
 
     def forward(self, item_seq):
         position_ids = torch.arange(
