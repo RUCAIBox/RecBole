@@ -22,7 +22,7 @@ import torch
 import torch.nn as nn
 
 from recbole.model.abstract_recommender import SequentialRecommender
-from recbole.model.layers import FeedForward, VanillaAttention
+from recbole.model.layers import FeatureSeqEmbLayer, FeedForward, VanillaAttention
 from recbole.model.loss import BPRLoss
 from recbole.utils import FeatureType
 
@@ -326,6 +326,26 @@ class DIFSASRec(SequentialRecommender):
         self.context_fields = config["context_fields"] or []
         self.context_compression_ratio = config["context_compression_ratio"]
 
+        # -- optional categorical / standard item features (TOKEN, TOKEN_SEQ, ...) --
+        self.selected_features = list(config["selected_features"] or [])
+        self.pooling_mode = config["pooling_mode"]
+        self.device = config["device"]
+        attribute_hidden_size = config["attribute_hidden_size"]
+        if isinstance(attribute_hidden_size, int):
+            attribute_hidden_size = [attribute_hidden_size] * len(
+                self.selected_features
+            )
+        self.attribute_hidden_size = list(attribute_hidden_size)
+        if len(self.attribute_hidden_size) < len(self.selected_features):
+            raise ValueError(
+                "attribute_hidden_size must give one size per entry of selected_features"
+            )
+        overlap = set(self.selected_features) & set(self.context_fields)
+        if overlap:
+            raise ValueError(
+                f"{sorted(overlap)} appear in both selected_features and context_fields"
+            )
+
         # -- core embeddings --
         self.item_embedding = nn.Embedding(
             self.n_items, self.hidden_size, padding_idx=0
@@ -368,6 +388,16 @@ class DIFSASRec(SequentialRecommender):
             )
             tower_hidden_sizes[field] = compressed_dim
 
+        # -- categorical feature towers (learned embeddings, as in SASRecF / DIF-SR) --
+        self.feature_embed_layer_list = nn.ModuleList()
+        for feature, size in zip(self.selected_features, self.attribute_hidden_size):
+            self.feature_embed_layer_list.append(
+                FeatureSeqEmbLayer(
+                    dataset, size, [feature], self.pooling_mode, self.device
+                )
+            )
+            tower_hidden_sizes[feature] = size
+
         # -- DIF transformer encoder --
         self.dif_encoder = _DIFTransformerEncoder(
             n_layers=self.n_layers,
@@ -395,6 +425,7 @@ class DIFSASRec(SequentialRecommender):
 
         # General weight init first …
         self.apply(self._init_weights)
+        self.other_parameter_name = ["feature_embed_layer_list"]
 
         # … then overwrite context lookup weights with pre-computed features and freeze
         for field in self.context_fields:
@@ -424,6 +455,14 @@ class DIFSASRec(SequentialRecommender):
             B, L, D = feat_seq.shape
             compressed = self.context_compress[field](feat_seq.view(B * L, D))
             tower_embeddings[field] = compressed.view(B, L, -1)
+        for feature, embed_layer in zip(
+            self.selected_features, self.feature_embed_layer_list
+        ):
+            sparse_embedding, dense_embedding = embed_layer(None, item_seq)
+            embedding = sparse_embedding["item"]
+            if embedding is None:
+                embedding = dense_embedding["item"]
+            tower_embeddings[feature] = embedding.squeeze(-2)  # [B, L, size]
         return tower_embeddings
 
     def forward(self, item_seq, item_seq_len):

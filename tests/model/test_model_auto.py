@@ -848,6 +848,24 @@ class TestSequentialRecommender(unittest.TestCase):
         }
         quick_test(config_dict)
 
+    def test_difsasrec_with_token_seq_features(self):
+        config_dict = {
+            "model": "DIFSASRec",
+            "selected_features": ["class"],
+            "train_neg_sample_args": None,
+        }
+        quick_test(config_dict)
+
+    def test_difsasrec_with_multiple_features_and_gate_fusion(self):
+        config_dict = {
+            "model": "DIFSASRec",
+            "selected_features": ["class", "release_year"],
+            "attribute_hidden_size": [32, 32],
+            "dif_fusion_type": "gate",
+            "train_neg_sample_args": None,
+        }
+        quick_test(config_dict)
+
     # def test_gru4reckg(self):
     #     config_dict = {
     #         'model': 'GRU4RecKG',
