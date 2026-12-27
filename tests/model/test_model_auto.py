@@ -11,6 +11,9 @@
 import os
 import unittest
 
+import torch
+
+from recbole.model.general_recommender.fism import FISM
 from recbole.quick_start import objective_function
 
 current_path = os.path.dirname(os.path.realpath(__file__))
@@ -264,6 +267,48 @@ class TestGeneralRecommender(unittest.TestCase):
     def test_LTDiffRec(self):
         config_dict = {"model": "LDiffRec", "time-aware": True}
         quick_test(config_dict)
+
+
+class TinyHistoryDataset:
+    def num(self, field):
+        return 3 if field == "user_id" else 6
+
+    def history_item_matrix(self):
+        history = torch.tensor([[0, 0, 0], [1, 2, 0], [3, 4, 5]])
+        return history, None, history.count_nonzero(dim=1)
+
+
+class TestFISMScores(unittest.TestCase):
+    def test_loss_and_predict_apply_one_sigmoid(self):
+        config = {
+            "USER_ID_FIELD": "user_id",
+            "ITEM_ID_FIELD": "item_id",
+            "LABEL_FIELD": "label",
+            "NEG_PREFIX": "neg_",
+            "device": "cpu",
+            "embedding_size": 4,
+            "reg_weights": [0.0, 0.0],
+            "alpha": 0.0,
+            "split_to": 0,
+        }
+        model = FISM(config, TinyHistoryDataset())
+        model.item_bias.data = torch.linspace(-4, 4, 6)
+        interaction = {
+            "user_id": torch.tensor([1, 1, 2, 2]),
+            "item_id": torch.tensor([0, 5, 1, 4]),
+            "label": torch.tensor([0.0, 1.0, 0.0, 1.0]),
+        }
+
+        all_logits = model.full_sort_predict(interaction).view(4, 6)
+        probabilities = all_logits[range(4), interaction["item_id"]].sigmoid()
+
+        torch.testing.assert_close(model.predict(interaction), probabilities)
+        torch.testing.assert_close(
+            model.calculate_loss(interaction),
+            torch.nn.functional.binary_cross_entropy(
+                probabilities, interaction["label"]
+            ),
+        )
 
 
 class TestContextRecommender(unittest.TestCase):
