@@ -26,7 +26,6 @@ from recbole.model.layers import FeedForward, VanillaAttention
 from recbole.model.loss import BPRLoss
 from recbole.utils import FeatureType
 
-
 # ---------------------------------------------------------------------------
 # Module-private DIF attention layers
 # (promoted to recbole/model/layers.py if adopted more broadly)
@@ -127,7 +126,9 @@ class _DIFMultiHeadAttention(nn.Module):
         s = x.size()[:-1] + (self.num_attention_heads, h)
         return x.view(*s).permute(0, 2, 1, 3)
 
-    def forward(self, input_tensor, tower_embeddings, position_embedding, attention_mask):
+    def forward(
+        self, input_tensor, tower_embeddings, position_embedding, attention_mask
+    ):
         """
         Args:
             input_tensor (Tensor): item embeddings  ``[B, L, H]``
@@ -138,7 +139,7 @@ class _DIFMultiHeadAttention(nn.Module):
             Tensor: ``[B, L, H]``
         """
         # --- item scores ---
-        iq = self._transpose(self.query(input_tensor))   # [B, H, L, hd]
+        iq = self._transpose(self.query(input_tensor))  # [B, H, L, hd]
         ik = self._transpose(self.key(input_tensor))
         iv = self._transpose(self.value(input_tensor))
         item_scores = torch.matmul(iq, ik.transpose(-1, -2))  # [B, H, L, L]
@@ -146,7 +147,7 @@ class _DIFMultiHeadAttention(nn.Module):
         # --- position scores ---
         pq = self._transpose(self.query_p(position_embedding))
         pk = self._transpose(self.key_p(position_embedding))
-        pos_scores = torch.matmul(pq, pk.transpose(-1, -2))   # [B, H, L, L]
+        pos_scores = torch.matmul(pq, pk.transpose(-1, -2))  # [B, H, L, L]
 
         # --- tower scores ---
         tower_score_list = []
@@ -222,7 +223,9 @@ class _DIFTransformerLayer(nn.Module):
             layer_norm_eps=layer_norm_eps,
         )
 
-    def forward(self, hidden_states, tower_embeddings, position_embedding, attention_mask):
+    def forward(
+        self, hidden_states, tower_embeddings, position_embedding, attention_mask
+    ):
         attn_out = self.attention(
             hidden_states, tower_embeddings, position_embedding, attention_mask
         )
@@ -481,5 +484,7 @@ class DIFSASRec(SequentialRecommender):
         item_seq_len = interaction[self.ITEM_SEQ_LEN]
         seq_output = self.forward(item_seq, item_seq_len)
         test_items_emb = self.item_embedding.weight
-        scores = torch.matmul(seq_output, test_items_emb.transpose(0, 1))  # [B, n_items]
+        scores = torch.matmul(
+            seq_output, test_items_emb.transpose(0, 1)
+        )  # [B, n_items]
         return scores

@@ -16,10 +16,10 @@ import torch
 from recbole.model.sequential_recommender.difsasrec import DIFSASRec
 from recbole.utils import FeatureType
 
-
 # ---------------------------------------------------------------------------
 # Minimal stubs
 # ---------------------------------------------------------------------------
+
 
 class _MockItemFeat:
     def __init__(self, data: dict):
@@ -86,6 +86,7 @@ class _MockConfig(dict):
 
 class _MockInteraction(dict):
     """dict-like interaction batch."""
+
     pass
 
 
@@ -93,7 +94,7 @@ class _MockInteraction(dict):
 # Helpers
 # ---------------------------------------------------------------------------
 
-B, L = 4, 10   # batch size, sequence length
+B, L = 4, 10  # batch size, sequence length
 N_ITEMS = 50
 
 
@@ -102,11 +103,13 @@ def _make_interaction(config, loss_type):
     item_seq_len = torch.randint(1, L + 1, (B,))
     pos_items = torch.randint(1, N_ITEMS, (B,))
 
-    inter = _MockInteraction({
-        config["ITEM_ID_FIELD"] + config["LIST_SUFFIX"]: item_seq,
-        config["ITEM_LIST_LENGTH_FIELD"]: item_seq_len,
-        config["ITEM_ID_FIELD"]: pos_items,
-    })
+    inter = _MockInteraction(
+        {
+            config["ITEM_ID_FIELD"] + config["LIST_SUFFIX"]: item_seq,
+            config["ITEM_LIST_LENGTH_FIELD"]: item_seq_len,
+            config["ITEM_ID_FIELD"]: pos_items,
+        }
+    )
     if loss_type == "BPR":
         neg_items = torch.randint(1, N_ITEMS, (B,))
         inter[config["NEG_PREFIX"] + config["ITEM_ID_FIELD"]] = neg_items
@@ -114,11 +117,15 @@ def _make_interaction(config, loss_type):
 
 
 def _build_model(fusion_type="sum", loss_type="CE", context_fields_dims=None):
-    cfg = _MockConfig({
-        "dif_fusion_type": fusion_type,
-        "loss_type": loss_type,
-        "context_fields": list(context_fields_dims.keys()) if context_fields_dims else [],
-    })
+    cfg = _MockConfig(
+        {
+            "dif_fusion_type": fusion_type,
+            "loss_type": loss_type,
+            "context_fields": (
+                list(context_fields_dims.keys()) if context_fields_dims else []
+            ),
+        }
+    )
     dataset = _MockDataset(n_items=N_ITEMS, context_fields=context_fields_dims)
     model = DIFSASRec(cfg, dataset).eval()
     return model, cfg
@@ -127,6 +134,7 @@ def _build_model(fusion_type="sum", loss_type="CE", context_fields_dims=None):
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
+
 
 class TestDIFSASRecFusionTypes(unittest.TestCase):
 
