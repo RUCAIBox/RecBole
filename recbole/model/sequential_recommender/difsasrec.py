@@ -428,7 +428,7 @@ class DIFSASRec(SequentialRecommender):
         position_embedding = self.position_embedding(position_ids)
 
         item_emb = self.item_embedding(item_seq)
-        input_emb = item_emb + position_embedding
+        input_emb = item_emb  # position stays decoupled (used only in attention)
         input_emb = self.LayerNorm(input_emb)
         input_emb = self.dropout(input_emb)
 
