@@ -19,6 +19,7 @@ from torch import nn
 
 from recbole.model.abstract_recommender import SequentialRecommender
 
+
 def global_kernel(seq_len):
     mask = torch.triu(torch.ones([seq_len, seq_len]))
     matrix = torch.ones([seq_len, seq_len])
@@ -29,19 +30,26 @@ def global_kernel(seq_len):
 
 def local_kernel(seq_len, n_session):
     mask = torch.zeros([seq_len, seq_len])
-    for i in range(0, seq_len, seq_len // n_session):
-        mask[i:i + seq_len // n_session, i:i + seq_len // n_session] = torch.ones(
-            [seq_len // n_session, seq_len // n_session])
+    session_len = seq_len // n_session
+    for i in range(0, seq_len, session_len):
+        mask[i : i + session_len, i : i + session_len] = torch.ones(
+            [session_len, session_len]
+        )
     mask = torch.triu(mask)
     matrix = torch.ones([seq_len, seq_len])
     matrix = matrix.masked_fill(mask == 0.0, -1e9)
     kernel = nn.parameter.Parameter(matrix, requires_grad=True)
     return kernel
 
+
 class TriMixer(nn.Module):
     def __init__(self, seq_len, n_session, act=nn.Sigmoid()):
         super().__init__()
-        assert seq_len % n_session == 0
+        if seq_len % n_session != 0:
+            raise ValueError(
+                f"MAX_ITEM_LIST_LENGTH ({seq_len}) must be divisible by "
+                f"num_session ({n_session})."
+            )
         self.l = seq_len
         self.n_s = n_session
         self.act = act
@@ -58,14 +66,13 @@ class TriMixer(nn.Module):
             x = self.act(x)
 
         return x
-    
+
     def extra_repr(self):
         return f"seq_len={self.l}, n_session={self.n_s}, act={self.act}"
 
 
 class TriMLP(SequentialRecommender):
-    r"""TriMLP: A Foundational MLP-like Architecture for Sequential Recommendation
-    """
+    r"""TriMLP: A Foundational MLP-like Architecture for Sequential Recommendation"""
 
     def __init__(self, config, dataset):
         super(TriMLP, self).__init__(config, dataset)
@@ -74,12 +81,18 @@ class TriMLP(SequentialRecommender):
         self.embedding_size = config["embedding_size"]
         self.loss_type = config["loss_type"]
 
-        if config["act_fct"] == "sigmoid":
+        act_fct = config["act_fct"]
+        if act_fct == "sigmoid":
             self.act_fct = nn.Sigmoid()
-        elif config["act_fct"] == "tanh":
+        elif act_fct == "tanh":
             self.act_fct = nn.Tanh()
-        else:
+        elif act_fct is None or act_fct == "None":
             self.act_fct = None
+        else:
+            raise ValueError(
+                f"Unsupported act_fct: {act_fct!r}. "
+                "Make sure 'act_fct' in ['sigmoid', 'tanh', 'None', None]!"
+            )
 
         self.dropout_prob = config["dropout_prob"]
         self.num_session = config["num_session"]
@@ -92,7 +105,10 @@ class TriMLP(SequentialRecommender):
         self.mixer = TriMixer(self.max_seq_length, self.num_session, act=self.act_fct)
         self.final_layer = nn.Linear(self.embedding_size, self.n_items)
 
-        self.loss_fct = nn.CrossEntropyLoss(ignore_index=0)
+        if self.loss_type == "CE":
+            self.loss_fct = nn.CrossEntropyLoss(ignore_index=0)
+        else:
+            raise NotImplementedError("Make sure 'loss_type' in ['CE']!")
 
     def forward(self, item_seq, item_seq_len):
         item_seq_emb = self.item_embedding(item_seq)

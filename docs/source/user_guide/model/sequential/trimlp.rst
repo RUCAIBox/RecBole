@@ -22,8 +22,8 @@ Running with RecBole
 **Model Hyper-Parameters:**
 
 - ``embedding_size (int)`` : The embedding size of items. Defaults to ``64``.
-- ``act_fct (float)`` : The activation function in feed-forward layer. Defaults to ``'None'``. Range in ``['None', 'tanh', 'sigmoid']``.
-- ``num_session (float)`` : The number of sessions per sequence. Defaults to ``2``.
+- ``act_fct (str)`` : The activation function in the TriMixer layer. Defaults to ``'sigmoid'``. Range in ``['sigmoid', 'tanh', 'None']``.
+- ``num_session (int)`` : The number of sessions per sequence (must divide ``MAX_ITEM_LIST_LENGTH``). Defaults to ``2``.
 - ``dropout_prob (float)`` : The dropout rate. Defaults to ``0.5``.
 - ``loss_type (str)`` : The type of loss function. Is fixed to ``'CE'``.
 
@@ -58,7 +58,7 @@ If you want to use ``HyperTuning`` to tune hyper parameters of this model, you c
    learning_rate choice [0.01, 0.005, 0.001, 0.0005, 0.0001]
    act_fct choice ['None', 'tanh', 'sigmoid']
    dropout_prob choice [0.2, 0.5]
-   num_session choice [1, 2, 3, 4, 8, 16, 32]
+   num_session choice [1, 2, 5, 10, 25]
 
 Note that we just provide these hyper parameter ranges for reference only, and we can not guarantee that they are the optimal range of this model.
 
