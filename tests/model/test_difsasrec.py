@@ -48,7 +48,10 @@ class _MockDataset:
 
 
 class _MockConfig(dict):
-    """dict subclass that supports both config["key"] and config.get("key")."""
+    """dict subclass; indexing only, like RecBole's Config (no ``.get``)."""
+
+    get = None  # fail loudly if the model ever calls config.get(...)
+
     def __init__(self, extra=None):
         defaults = {
             # SequentialRecommender fields
@@ -71,6 +74,8 @@ class _MockConfig(dict):
             "initializer_range": 0.02,
             "dif_fusion_type": "sum",
             "loss_type": "CE",
+            "context_fields": [],
+            "context_compression_ratio": 0.5,
         }
         if extra:
             defaults.update(extra)

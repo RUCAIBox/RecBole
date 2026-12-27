@@ -334,8 +334,8 @@ class DIFSASRec(SequentialRecommender):
         self.loss_type = config["loss_type"]
 
         # -- optional context --
-        self.context_fields = config.get("context_fields", [])
-        self.context_compression_ratio = config.get("context_compression_ratio", 0.5)
+        self.context_fields = config["context_fields"] or []
+        self.context_compression_ratio = config["context_compression_ratio"]
 
         # -- core embeddings --
         self.item_embedding = nn.Embedding(
