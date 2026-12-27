@@ -100,3 +100,26 @@ def test_loss_ignores_padding_with_later_positions(model_and_transform):
         [2, 3],
         [2, 4],
     )
+
+
+def test_prediction_keeps_history_when_mask_fits(model_and_transform):
+    model, _, _ = model_and_transform
+    model.eval()
+    sequences = torch.tensor([[1, 0, 0, 0, 0], [2, 3, 4, 5, 0], [1, 2, 3, 4, 5]])
+    lengths = torch.tensor([1, 4, 5])
+    items = torch.tensor([2, 1, 3])
+    interaction = Interaction(
+        {model.ITEM_SEQ: sequences, model.ITEM_SEQ_LEN: lengths, model.ITEM_ID: items}
+    )
+
+    # Only the full sequence needs to drop its oldest item to fit the mask.
+    mask = model.mask_token
+    masked = torch.tensor([[1, mask, 0, 0, 0], [2, 3, 4, 5, mask], [2, 3, 4, 5, mask]])
+    output = model(masked)[torch.arange(3), [1, 4, 4]]
+    expected = (
+        output @ model.item_embedding.weight[: model.n_items].T + model.output_bias
+    )
+    torch.testing.assert_close(model.full_sort_predict(interaction), expected)
+    torch.testing.assert_close(
+        model.predict(interaction), expected[torch.arange(3), items]
+    )
