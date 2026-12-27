@@ -1,6 +1,6 @@
 Model Introduction
 =====================
-We implement 94 recommendation models covering general recommendation, sequential recommendation,
+We implement 95 recommendation models covering general recommendation, sequential recommendation,
 context-aware recommendation and knowledge-based recommendation. A brief introduction to these models are as follows:
 
 
@@ -120,6 +120,7 @@ the sequential data. The models of session-based recommendation are also include
    model/sequential/sasreccpr
    model/sequential/gru4reccpr
    model/sequential/trimlp
+   model/sequential/difsasrec
 
 
 Knowledge-based Recommendation
