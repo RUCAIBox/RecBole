@@ -144,7 +144,7 @@ class GraphConv(nn.Module):
     def forward(self, user_emb, entity_emb, latent_emb):
         """node dropout"""
         # node dropout
-        if self.node_dropout_rate > 0.0:
+        if self.training and self.node_dropout_rate > 0.0:
             edge_index, edge_type = self.edge_sampling(
                 self.edge_index, self.edge_type, self.node_dropout_rate
             )
@@ -308,6 +308,7 @@ class KGIN(KnowledgeRecommender):
 
         # parameters initialization
         self.apply(xavier_uniform_initialization)
+        self.other_parameter_name = ["restore_user_e", "restore_entity_e"]
 
     def get_norm_inter_matrix(self, mode="bi"):
         # Get the normalized interaction matrix of users and items.
