@@ -177,7 +177,7 @@ class SHAN(SequentialRecommender):
         return scores
 
     def full_sort_predict(self, interaction):
-        inverse_item_seq = interaction[self.ITEM_SEQ]
+        inverse_item_seq = interaction[self.INVERSE_ITEM_SEQ]
         user = interaction[self.USER_ID]
         seq_output = self.forward(inverse_item_seq, user)
         test_items_emb = self.item_embedding.weight
