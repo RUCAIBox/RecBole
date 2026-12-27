@@ -10,7 +10,9 @@ import unittest
 
 sys.path.append(os.getcwd())
 import numpy as np
+import torch
 from recbole.config import Config
+from recbole.evaluator import Collector, Evaluator
 from recbole.evaluator.register import metrics_dict
 
 parameters_dict = {
@@ -36,6 +38,50 @@ def get_result(name, case=0):
 
 
 class TestLossMetrics(unittest.TestCase):
+    def test_collected_loss_metrics_keep_sample_dimension(self):
+        cases = [
+            ([0.7], [1.0], 0.3, 0.3, -np.log(0.7)),
+            ([[0.7]], [[1.0]], 0.3, 0.3, -np.log(0.7)),
+            (
+                [0.7, 0.2],
+                [1.0, 0.0],
+                0.25,
+                np.sqrt((0.3**2 + 0.2**2) / 2),
+                -(np.log(0.7) + np.log(0.8)) / 2,
+            ),
+            (
+                [[0.7], [0.2]],
+                [[1.0], [0.0]],
+                0.25,
+                np.sqrt((0.3**2 + 0.2**2) / 2),
+                -(np.log(0.7) + np.log(0.8)) / 2,
+            ),
+        ]
+        for predictions, labels, mae, rmse, logloss in cases:
+            for metric, expected in [
+                ("MAE", mae),
+                ("RMSE", rmse),
+                ("LogLoss", logloss),
+            ]:
+                with self.subTest(metric=metric, shape=np.shape(predictions)):
+                    collector_config = {
+                        "metrics": [metric],
+                        "metric_decimal_place": 4,
+                        "eval_args": {"mode": "labeled"},
+                        "topk": [1],
+                        "device": "cpu",
+                        "LABEL_FIELD": "label",
+                    }
+                    collector = Collector(collector_config)
+                    collector.eval_collect(
+                        torch.tensor(predictions, dtype=torch.float64),
+                        torch.tensor(labels, dtype=torch.float64),
+                    )
+                    result = Evaluator(collector_config).evaluate(
+                        collector.get_data_struct()
+                    )
+                    self.assertEqual(result[metric.lower()], round(expected, 4))
+
     def test_auc(self):
         name = "auc"
         self.assertEqual(get_result(name, case=0), 0)

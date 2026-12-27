@@ -134,9 +134,7 @@ class FISM(GeneralRecommender):
         )  # batch_size x max_len
         similarity = batch_mask_mat * similarity
         coeff = torch.pow(item_num.squeeze(1), -self.alpha)
-        scores = torch.sigmoid(
-            coeff.float() * torch.sum(similarity, dim=1) + user_bias + item_bias
-        )
+        scores = coeff.float() * torch.sum(similarity, dim=1) + user_bias + item_bias
         return scores
 
     def user_forward(

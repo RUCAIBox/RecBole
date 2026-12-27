@@ -649,7 +649,7 @@ class Dataset(torch.utils.data.Dataset):
                 elif ftype == FeatureType.FLOAT:
                     feat[field].fillna(value=feat[field].mean(), inplace=True)
                 else:
-                    dtype = np.int64 if ftype == FeatureType.TOKEN_SEQ else np.float
+                    dtype = np.int64 if ftype == FeatureType.TOKEN_SEQ else float
                     feat[field] = feat[field].apply(
                         lambda x: (
                             np.array([], dtype=dtype) if isinstance(x, float) else x
@@ -824,16 +824,14 @@ class Dataset(torch.utils.data.Dataset):
                     self.logger.warning(
                         f"In {name}_feat, line {list(dropped_feat + 2)}, {field} do not exist, so they will be removed."
                     )
-                    feat.drop(feat.index[dropped_feat], inplace=True)
+                    feat.drop(dropped_feat, inplace=True)
             if field is not None:
                 dropped_inter = self.inter_feat.index[self.inter_feat[field].isnull()]
                 if len(dropped_inter):
                     self.logger.warning(
                         f"In inter_feat, line {list(dropped_inter + 2)}, {field} do not exist, so they will be removed."
                     )
-                    self.inter_feat.drop(
-                        self.inter_feat.index[dropped_inter], inplace=True
-                    )
+                    self.inter_feat.drop(dropped_inter, inplace=True)
 
     def _remove_duplication(self):
         """Remove duplications in inter_feat.
@@ -1763,11 +1761,15 @@ class Dataset(torch.utils.data.Dataset):
 
         for grouped_index in grouped_inter_feat_index:
             grouped_index = np.array(grouped_index)
-            grouped_inter_feat = self.inter_feat[grouped_index]
-            grouped_inter_feat.sort(by=self.time_field)
+            # Sort the row indices themselves by time, so the mask below
+            # selects the rows it was computed from regardless of the
+            # ordering (RO/TO) applied before splitting.
+            grouped_index = grouped_index[
+                np.argsort(all_times[grouped_index], kind="stable")
+            ]
 
             # Split into training/validation and test sets based on the global temporal boundary
-            times = grouped_inter_feat[self.time_field].numpy()
+            times = all_times[grouped_index]
             train_valid_mask = times <= global_temporal_boundary
             test_mask = ~train_valid_mask
 

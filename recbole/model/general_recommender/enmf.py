@@ -86,10 +86,8 @@ class ENMF(GeneralRecommender):
         pos_score = self.forward(user)
 
         # shape: [embedding_size, embedding_size]
-        item_sum = torch.bmm(
-            self.item_embedding.weight.unsqueeze(2),
-            self.item_embedding.weight.unsqueeze(1),
-        ).sum(dim=0)
+        item_weight = self.item_embedding.weight
+        item_sum = torch.matmul(item_weight.t(), item_weight)
 
         # shape: [embedding_size, embedding_size]
         batch_user = self.user_embedding(user)

@@ -169,7 +169,7 @@ class GraphConv(nn.Module):
 
     def forward(self, user_emb, entity_emb):
         # node dropout
-        if self.node_dropout_rate > 0.0:
+        if self.training and self.node_dropout_rate > 0.0:
             edge_index, edge_type = self.edge_sampling(
                 self.edge_index, self.edge_type, self.node_dropout_rate
             )
@@ -262,7 +262,7 @@ class GraphConv(nn.Module):
 
     def _build_graph_separately(self, entity_emb):
         # node dropout
-        if self.node_dropout_rate > 0.0:
+        if self.training and self.node_dropout_rate > 0.0:
             edge_index, edge_type = self.edge_sampling(
                 self.edge_index, self.edge_type, self.node_dropout_rate
             )
@@ -373,10 +373,11 @@ class MCCLK(KnowledgeRecommender):
 
         # storage variables for full sort evaluation acceleration
         self.restore_user_e = None
-        self.restore_item_e = None
+        self.restore_entity_e = None
 
         # parameters initialization
         self.apply(xavier_normal_initialization)
+        self.other_parameter_name = ["restore_user_e", "restore_entity_e"]
 
     def get_norm_inter_matrix(self, mode="bi"):
         # Get the normalized interaction matrix of users and items.
@@ -499,8 +500,8 @@ class MCCLK(KnowledgeRecommender):
         return torch.mm(z1, z2.t())
 
     def calculate_loss(self, interaction):
-        if self.restore_user_e is not None or self.restore_item_e is not None:
-            self.restore_user_e, self.restore_item_e = None, None
+        if self.restore_user_e is not None or self.restore_entity_e is not None:
+            self.restore_user_e, self.restore_entity_e = None, None
 
         # get loss for training rs
         user = interaction[self.USER_ID]

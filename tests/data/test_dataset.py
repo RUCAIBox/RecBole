@@ -11,6 +11,7 @@
 import logging
 import os
 
+import numpy as np
 import pytest
 
 from recbole.config import Config
@@ -44,6 +45,23 @@ class TestDataset:
         assert len(dataset.inter_feat) == 1
         assert len(dataset.user_feat) == 3
         assert len(dataset.item_feat) == 3
+
+    def test_filter_nan_user_or_item_with_non_contiguous_index(self):
+        # Dropping rows without user_id leaves gaps in the index of inter_feat, and so does
+        # dropping duplicated users in user_feat.
+        config_dict = {
+            "model": "BPR",
+            "dataset": "filter_nan_non_contiguous_index",
+            "data_path": current_path,
+            "load_col": None,
+        }
+        dataset = new_dataset(config_dict=config_dict)
+        inter_feat = dataset.inter_feat
+        users = dataset.id2token("user_id", inter_feat["user_id"].values).tolist()
+        items = dataset.id2token("item_id", inter_feat["item_id"].values).tolist()
+        assert list(zip(users, items)) == [("u1", "i1"), ("u2", "i2"), ("u3", "i3")]
+        assert inter_feat["timestamp"].tolist() == [2, 4, 5]
+        assert dataset.field2id_token["user_id"].tolist() == ["[PAD]", "u1", "u2", "u3"]
 
     def test_remove_duplication_by_first(self):
         config_dict = {
@@ -704,6 +722,44 @@ class TestDataset:
         assert len(valid_dataset.inter_feat) == 0
         assert len(test_dataset.inter_feat) == 4 + 0 + 1 + 1 + 1 + 1 + 2 + 2
 
+    def test_TS_811_under_RO_and_TO(self):
+        # TS must select rows by timestamp even under RO (the default
+        # ordering), which shuffles rows before splitting. In
+        # build_dataset, item_id == timestamp for every user and the
+        # 90th-percentile boundary of all timestamps is 14, so only
+        # user 1's interactions at t=15..20 belong in test.
+        for order in ["RO", "TO"]:
+            config_dict = {
+                "model": "BPR",
+                "dataset": "build_dataset",
+                "data_path": current_path,
+                "load_col": None,
+                "eval_args": {
+                    "split": {"TS": [0.8, 0.1, 0.1]},
+                    "order": order,
+                    "mode": "labeled",
+                },
+            }
+            train_dataset, valid_dataset, test_dataset = split_dataset(
+                config_dict=config_dict
+            )
+            assert sorted(
+                train_dataset.inter_feat[train_dataset.time_field].tolist()
+            ) == sorted(
+                list(range(1, 13))
+                + [1]
+                + [1, 2]
+                + list(range(1, 5))
+                + list(range(1, 9)) * 2
+                + list(range(1, 10))
+            )
+            assert sorted(
+                valid_dataset.inter_feat[valid_dataset.time_field].tolist()
+            ) == [1, 2, 3, 5, 9, 9, 10, 10, 11, 13, 14]
+            assert sorted(
+                test_dataset.inter_feat[test_dataset.time_field].tolist()
+            ) == list(range(15, 21))
+
 
 class TestSeqDataset:
     def test_seq_leave_one_out(self):
@@ -1055,6 +1111,38 @@ class TestKGDataset:
         dataset = new_dataset(config_dict=config_dict)
         assert dataset.entity_num == 7
         assert dataset.relation_num == 5
+
+
+class TestInteraction:
+    def test_numpy_scalar_conversion(self):
+        from recbole.data.interaction import _convert_to_tensor
+
+        float_tensor = _convert_to_tensor(np.array([np.float32(1.5)]))
+        int_tensor = _convert_to_tensor(np.array([np.int32(2)]))
+
+        assert float_tensor.item() == pytest.approx(1.5)
+        assert int_tensor.item() == 2
+
+    def test_fill_nan_float_seq(self):
+        # Regression: _fill_nan used the removed np.float alias for
+        # FLOAT_SEQ fields, raising AttributeError on NumPy >= 1.24.
+        import pandas as pd
+
+        from recbole.data.dataset import Dataset
+        from recbole.utils import FeatureType
+
+        dataset = Dataset.__new__(Dataset)
+        dataset.logger = logging.getLogger(__name__)
+        dataset.feat_name_list = ["item_feat"]
+        dataset.field2type = {"vec": FeatureType.FLOAT_SEQ}
+        dataset.item_feat = pd.DataFrame({"vec": [np.array([1.0, 2.0]), float("nan")]})
+
+        dataset._fill_nan()
+
+        filled = dataset.item_feat["vec"].iloc[1]
+        assert isinstance(filled, np.ndarray)
+        assert filled.dtype == float
+        assert filled.size == 0
 
 
 if __name__ == "__main__":
