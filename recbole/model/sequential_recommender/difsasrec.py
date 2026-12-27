@@ -64,6 +64,10 @@ class _DIFMultiHeadAttention(nn.Module):
     ):
         super().__init__()
 
+        if fusion_type not in ("sum", "concat", "gate"):
+            raise ValueError(
+                f"fusion_type must be one of 'sum', 'concat', 'gate'; got {fusion_type!r}"
+            )
         if hidden_size % n_heads != 0:
             raise ValueError(
                 f"hidden_size ({hidden_size}) must be divisible by n_heads ({n_heads})"
@@ -156,35 +160,17 @@ class _DIFMultiHeadAttention(nn.Module):
                     torch.matmul(tq, tk.transpose(-1, -2)).unsqueeze(-2)
                 )
 
-        # --- fuse ---
-        if tower_score_list:
-            # tower_table: [B, heads, L, num_towers, L]
-            tower_table = torch.cat(tower_score_list, dim=-2)
-            ts = tower_table.shape
-            feat_num, attn_size = ts[-2], ts[-1]
-
-            if self.fusion_type == "sum":
-                attention_scores = (
-                    tower_table.sum(dim=-2) + item_scores + pos_scores
-                )
-            elif self.fusion_type == "concat":
-                flat = tower_table.view(ts[:-2] + (feat_num * attn_size,))
-                attention_scores = torch.cat(
-                    [flat, item_scores, pos_scores], dim=-1
-                )
-                attention_scores = self.fusion_layer(attention_scores)
-            elif self.fusion_type == "gate":
-                all_scores = torch.cat(
-                    [
-                        tower_table,
-                        item_scores.unsqueeze(-2),
-                        pos_scores.unsqueeze(-2),
-                    ],
-                    dim=-2,
-                )
-                attention_scores, _ = self.fusion_layer(all_scores)
-        else:
-            attention_scores = item_scores + pos_scores
+        # --- fuse (item + position + towers share one path) ---
+        score_list = [item_scores, pos_scores] + [
+            t.squeeze(-2) for t in tower_score_list
+        ]
+        if self.fusion_type == "sum":
+            attention_scores = sum(score_list)
+        elif self.fusion_type == "concat":
+            attention_scores = self.fusion_layer(torch.cat(score_list, dim=-1))
+        else:  # gate
+            stacked = torch.stack(score_list, dim=-2)  # [B, heads, L, S, L]
+            attention_scores, _ = self.fusion_layer(stacked)
 
         attention_scores = attention_scores / math.sqrt(self.attention_head_size)
         attention_scores = attention_scores + attention_mask
