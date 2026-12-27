@@ -8,7 +8,7 @@ DIF-SASRec
 ################################################
 
 Reference:
-    Ruihong Xie et al. "Decoupled Side Information Fusion for Sequential Recommendation."
+    Yueqi Xie et al. "Decoupled Side Information Fusion for Sequential Recommendation."
     In SIGIR 2022.
 
 Reference code:

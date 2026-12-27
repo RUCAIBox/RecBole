@@ -12,7 +12,6 @@ Covers:
 import unittest
 
 import torch
-import torch.nn as nn
 
 from recbole.model.sequential_recommender.difsasrec import DIFSASRec
 from recbole.utils import FeatureType
