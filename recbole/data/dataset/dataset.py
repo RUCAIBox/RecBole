@@ -805,7 +805,7 @@ class Dataset(torch.utils.data.Dataset):
                         feat[field] = np.stack(
                             [feat[field], np.ones_like(feat[field])], axis=-1
                         ).tolist()
-                    else:
+                    elif ftype == FeatureType.FLOAT_SEQ:
                         split_point = np.cumsum(feat[field].agg(len))[:-1]
                         res = ret = feat[field].agg(np.concatenate)
                         res = np.ones_like(ret)
