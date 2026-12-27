@@ -29,6 +29,9 @@ class _MockItemFeat:
     def __getitem__(self, key):
         return self._data[key]
 
+    def __contains__(self, key):
+        return key in self._data
+
 
 class _MockDataset:
     def __init__(self, n_items=50, context_fields=None):

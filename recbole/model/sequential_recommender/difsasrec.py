@@ -335,10 +335,11 @@ class DIFSASRec(SequentialRecommender):
         tower_hidden_sizes = {}
 
         for field in self.context_fields:
-            if field not in dataset.field2type:
+            item_feat = getattr(dataset, "item_feat", None)
+            if item_feat is None or field not in item_feat:
                 raise ValueError(
-                    f"context_fields: '{field}' not found in dataset. "
-                    f"Available fields: {list(dataset.field2type.keys())}"
+                    f"context_fields: '{field}' not found in the item features "
+                    f"(.item file) of the dataset."
                 )
             ftype = dataset.field2type[field]
             if ftype not in (FeatureType.FLOAT, FeatureType.FLOAT_SEQ):
@@ -398,6 +399,8 @@ class DIFSASRec(SequentialRecommender):
             if feat_data.dim() == 1:
                 feat_data = feat_data.unsqueeze(-1)
             self.context_lookup[field].weight.data.copy_(feat_data)
+            # _fill_nan fills the [PAD] row with the column mean; restore zeros
+            self.context_lookup[field].weight.data[0].zero_()
             self.context_lookup[field].weight.requires_grad = False
 
     def _init_weights(self, module):
