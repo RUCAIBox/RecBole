@@ -33,6 +33,29 @@ def new_dataloader(config_dict=None, config_file_list=None):
 
 
 class TestGeneralDataloader:
+    @pytest.mark.parametrize("cache", ["dataset", "dataloaders"])
+    def test_cached_data_uses_current_split(self, tmp_path, cache):
+        args = {
+            "model": "BPR",
+            "dataset": "general_dataloader",
+            "data_path": current_path,
+            "load_col": None,
+            "checkpoint_dir": str(tmp_path),
+            "use_gpu": False,
+        }
+        old_config = Config(config_dict={**args, "save_dataset": cache == "dataset"})
+        dataset = create_dataset(old_config)
+        args["eval_args"] = {"order": "TO", "split": {"RS": [0.6, 0.2, 0.2]}}
+        if cache == "dataloaders":
+            # Older versions saved loaders with the new config but the old split.
+            config = Config(config_dict={**args, "save_dataloaders": True})
+            data_preparation(config, dataset)
+
+        loaders = new_dataloader(config_dict=args)
+        assert [len(loader.dataset) for loader in loaders] == [30, 10, 10]
+        test_items = loaders[2].dataset.inter_feat["item_id"].tolist()
+        assert sorted(test_items) == list(range(41, 51))
+
     def test_general_dataloader(self):
         train_batch_size = 6
         eval_batch_size = 2
