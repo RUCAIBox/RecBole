@@ -725,9 +725,9 @@ class Dataset(torch.utils.data.Dataset):
         dis_info = {}
 
         if self.config["discretization"]:
-            dis_info = self.config["discretization"]
+            dis_info = dict(self.config["discretization"])
 
-            for field in dis_info.keys():
+            for field in list(dis_info.keys()):
                 if field not in self.field2type:
                     raise ValueError(f"Field [{field}] does not exist.")
                 if field not in self.config["numerical_features"]:
@@ -805,7 +805,7 @@ class Dataset(torch.utils.data.Dataset):
                         feat[field] = np.stack(
                             [feat[field], np.ones_like(feat[field])], axis=-1
                         ).tolist()
-                    else:
+                    elif ftype == FeatureType.FLOAT_SEQ:
                         split_point = np.cumsum(feat[field].agg(len))[:-1]
                         res = ret = feat[field].agg(np.concatenate)
                         res = np.ones_like(ret)

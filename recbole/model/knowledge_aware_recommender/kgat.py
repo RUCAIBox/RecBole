@@ -14,7 +14,6 @@ Reference code:
 """
 
 import numpy as np
-import scipy.sparse as sp
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -84,16 +83,10 @@ class KGAT(KnowledgeRecommender):
         super(KGAT, self).__init__(config, dataset)
 
         # load dataset info
-        self.ckg = dataset.ckg_graph(form="dgl", value_field="relation_id")
-        self.all_hs = torch.LongTensor(
-            dataset.ckg_graph(form="coo", value_field="relation_id").row
-        ).to(self.device)
-        self.all_ts = torch.LongTensor(
-            dataset.ckg_graph(form="coo", value_field="relation_id").col
-        ).to(self.device)
-        self.all_rs = torch.LongTensor(
-            dataset.ckg_graph(form="coo", value_field="relation_id").data
-        ).to(self.device)
+        self.ckg = dataset.ckg_graph(form="coo", value_field=self.RELATION_ID)
+        self.all_hs = torch.LongTensor(self.ckg.row).to(self.device)
+        self.all_ts = torch.LongTensor(self.ckg.col).to(self.device)
+        self.all_rs = torch.LongTensor(self.ckg.data).to(self.device)
         self.matrix_size = torch.Size(
             [self.n_users + self.n_entities, self.n_users + self.n_entities]
         )
@@ -143,30 +136,20 @@ class KGAT(KnowledgeRecommender):
         Returns:
             torch.sparse.FloatTensor: Sparse tensor of the attention matrix
         """
-        import dgl
+        # Normalize outgoing edges separately for each relation. Keep parallel
+        # edges until after normalization so they contribute to the degree.
+        weights = np.zeros(self.ckg.nnz, dtype=np.float64)
+        for rel_type in range(1, self.n_relations):
+            mask = self.ckg.data == rel_type
+            heads = self.ckg.row[mask]
+            weights[mask] = 1.0 / np.bincount(heads)[heads]
 
-        adj_list = []
-        for rel_type in range(1, self.n_relations, 1):
-            edge_idxs = self.ckg.filter_edges(
-                lambda edge: edge.data["relation_id"] == rel_type
-            )
-            sub_graph = (
-                dgl.edge_subgraph(self.ckg, edge_idxs, preserve_nodes=True)
-                .adjacency_matrix(transpose=False, scipy_fmt="coo")
-                .astype("float")
-            )
-            rowsum = np.array(sub_graph.sum(1))
-            d_inv = np.power(rowsum, -1).flatten()
-            d_inv[np.isinf(d_inv)] = 0.0
-            d_mat_inv = sp.diags(d_inv)
-            norm_adj = d_mat_inv.dot(sub_graph).tocoo()
-            adj_list.append(norm_adj)
-
-        final_adj_matrix = sum(adj_list).tocoo()
-        indices = torch.LongTensor([final_adj_matrix.row, final_adj_matrix.col])
-        values = torch.FloatTensor(final_adj_matrix.data)
-        adj_matrix_tensor = torch.sparse.FloatTensor(indices, values, self.matrix_size)
-        return adj_matrix_tensor.to(self.device)
+        # Relation zero is padding. Coalesce sums contributions to the same
+        # (head, tail) pair, including those from different relations.
+        keep = weights > 0
+        indices = np.stack((self.ckg.row[keep], self.ckg.col[keep]))
+        adj = torch.sparse_coo_tensor(indices, weights[keep], self.matrix_size)
+        return adj.coalesce().to(device=self.device, dtype=torch.float32)
 
     def _get_ego_embeddings(self):
         user_embeddings = self.user_embedding.weight
