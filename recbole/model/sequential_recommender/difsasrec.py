@@ -539,8 +539,9 @@ class DIFSASRec(SequentialRecommender):
             labels = nn.functional.one_hot(
                 interaction[feature].long(), num_classes=self.n_attributes[feature]
             )
-            if labels.dim() > 2:  # TOKEN_SEQ -> multi-hot
-                labels = labels.sum(dim=1)
+            if labels.dim() > 2:  # TOKEN_SEQ -> binary multi-hot
+                # duplicate tokens would sum to >= 2, which is not a valid BCE target
+                labels = labels.sum(dim=1).clamp(max=1)
             labels = labels.float()
             loss = self.attribute_loss_fct(logits, labels)
             total = total + self.lamdas[i] * torch.mean(loss[:, 1:])  # skip padding

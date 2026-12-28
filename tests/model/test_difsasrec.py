@@ -284,6 +284,19 @@ class TestDIFSASRecAttributeLoss(unittest.TestCase):
         )
         self.assertAlmostEqual(loss.item(), 2.0 * math.log(2), places=5)
 
+    def test_duplicate_tokens_give_binary_targets(self):
+        stub = self._stub()
+        with torch.no_grad():
+            stub.ap[0].bias.fill_(1.0)  # BCE only depends on the target if logit != 0
+        seq_output = torch.zeros(2, 2)
+        dup = {"cat": torch.tensor([[1, 1, 1, 0], [2, 3, 3, 0]])}
+        once = {"cat": torch.tensor([[1, 0, 0, 0], [2, 3, 0, 0]])}
+        loss_dup = DIFSASRec._attribute_loss(stub, seq_output, dup)
+        loss_once = DIFSASRec._attribute_loss(stub, seq_output, once)
+        # a repeated token must not turn the target into 2.0 (negative BCE)
+        self.assertGreaterEqual(loss_dup.item(), 0.0)
+        self.assertAlmostEqual(loss_dup.item(), loss_once.item(), places=6)
+
     def test_single_valued_token_feature(self):
         stub = self._stub()
         loss = DIFSASRec._attribute_loss(
