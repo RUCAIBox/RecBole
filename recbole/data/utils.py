@@ -65,6 +65,8 @@ def create_dataset(config):
                 dataset_args_unchanged = False
                 break
         if dataset_args_unchanged:
+            # Dataset.build() reads eval_args after filtering.
+            dataset.config["eval_args"] = config["eval_args"]
             logger = getLogger()
             logger.info(set_color("Load filtered dataset from", "pink") + f": [{file}]")
             return dataset
@@ -130,6 +132,9 @@ def load_split_dataloaders(config):
     for arg in dataset_arguments + ["seed", "repeatable", "eval_args"]:
         if config[arg] != train_data.config[arg]:
             return None
+    # Older loaders may have been built with a stale dataset split.
+    if config["eval_args"] != train_data._dataset.config["eval_args"]:
+        return None
     train_data.update_config(config)
     valid_data.update_config(config)
     test_data.update_config(config)
