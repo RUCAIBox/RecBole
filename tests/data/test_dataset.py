@@ -467,6 +467,22 @@ class TestDataset:
         assert (dataset.inter_feat["rating"] == [0.0, 0.25, 1.0, 0.75, 0.5]).all()
         assert (dataset.inter_feat["star"] == [4.0, 2.0, 0.0, 1.0, 3.0]).all()
 
+    def test_discretization_non_float_field(self):
+        discretization = {"user_id": {"method": "ED", "bucket": 2}}
+        config_dict = {
+            "model": "BPR",
+            "dataset": "normalize",
+            "data_path": current_path,
+            "load_col": None,
+            "numerical_features": ["user_id"],
+            "discretization": discretization,
+        }
+        dataset = new_dataset(config_dict=config_dict)
+        assert dataset.config["discretization"] == {
+            "user_id": {"method": "ED", "bucket": 2}
+        }
+        assert (dataset.inter_feat["user_id"] == [1, 2, 3, 4, 5]).all()
+
     def test_TO_RS_811(self):
         config_dict = {
             "model": "BPR",
