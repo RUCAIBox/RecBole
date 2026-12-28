@@ -39,7 +39,7 @@ With both lists empty the model is a SASRec variant with decoupled item / positi
 - ``layer_norm_eps (float)`` : A value added to the denominator for numerical stability. Defaults to ``1e-12``.
 - ``initializer_range (float)`` : The standard deviation for normal initialization. Defaults to ``0.02``.
 - ``dif_fusion_type (str)`` : How the item, position and side-information attention scores are fused before the softmax. Defaults to ``'sum'``. Range in ``['sum', 'concat', 'gate']``.
-- ``selected_features (list of str)`` : Item feature fields used as extra decoupled attention sources, each with its own learnable embedding. Defaults to ``[]``.
+- ``selected_features (list of str)`` : Item feature fields used as extra decoupled attention sources, each with its own learnable embedding. Must be item features of type ``token`` / ``token_seq`` (or ``float`` / ``float_seq`` listed in ``numerical_features``); with ``attribute_predictor`` enabled, ``token`` / ``token_seq`` only. Defaults to ``[]``.
 - ``pooling_mode (str)`` : The intra-feature pooling mode for sequence-valued features. Defaults to ``'mean'``. Range in ``['mean', 'max', 'sum']``.
 - ``attribute_hidden_size (list of int)`` : The embedding size of each entry of ``selected_features``. Defaults to ``[64]``.
 - ``context_fields (list of str)`` : ``FLOAT`` / ``FLOAT_SEQ`` item feature fields used as frozen, pre-computed side information. Defaults to ``[]``.

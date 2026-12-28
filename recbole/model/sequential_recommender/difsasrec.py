@@ -294,12 +294,24 @@ class DIFSASRec(SequentialRecommender):
     scores so that each information source independently shapes the attention
     distribution without interference.
 
-    When ``context_fields`` is empty (default) the model behaves as a SASRec
-    variant with decoupled item / position attention.  When one or more
-    ``FLOAT`` or ``FLOAT_SEQ`` item feature fields are listed in
-    ``context_fields``, those pre-computed embeddings (e.g. LLM-extracted
-    features stored in the ``.item`` file) are added as additional decoupled
-    towers in the attention mechanism.
+    When ``context_fields`` and ``selected_features`` are both empty (default)
+    the model behaves as a SASRec variant with decoupled item / position
+    attention.  Side information is added as extra decoupled towers in the
+    attention mechanism, from either of two sources:
+
+    - ``selected_features``: item features of type ``TOKEN`` / ``TOKEN_SEQ``
+      (or ``FLOAT`` / ``FLOAT_SEQ`` listed in ``numerical_features``), each with
+      its own learnable embedding of size ``attribute_hidden_size`` (embedded
+      through ``FeatureSeqEmbLayer`` and ``pooling_mode``, as in SASRecF).
+    - ``context_fields``: ``FLOAT`` / ``FLOAT_SEQ`` item feature fields holding
+      pre-computed embeddings (e.g. LLM-extracted features stored in the
+      ``.item`` file).
+
+    With ``loss_type: CE``, setting ``attribute_predictor`` to ``linear`` or
+    ``MLP`` adds the Auxiliary Attribute Prediction (AAP) loss: every
+    ``TOKEN`` / ``TOKEN_SEQ`` entry of ``selected_features`` is predicted from the
+    sequence representation, with its loss weighted by the matching ``lamdas``
+    entry and added to the cross-entropy loss.
 
     NOTE:
         Context embeddings are frozen during training — only the lightweight
