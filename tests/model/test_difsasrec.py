@@ -36,10 +36,19 @@ class _MockItemFeat:
 
 
 class _MockDataset:
-    def __init__(self, n_items=50, context_fields=None):
+    def __init__(
+        self, n_items=50, context_fields=None, item_fields=None, numerical_features=()
+    ):
         self.n_items = n_items
         self.field2type = {}
+        self.config = {"numerical_features": list(numerical_features)}
         feat_data = {}
+
+        # item_fields: {name: FeatureType} for item features that are not
+        # frozen context vectors (e.g. TOKEN / TOKEN_SEQ / FLOAT columns)
+        for field, ftype in (item_fields or {}).items():
+            self.field2type[field] = ftype
+            feat_data[field] = torch.zeros(n_items, dtype=torch.long)
 
         if context_fields:
             for field, dim in context_fields.items():
@@ -312,6 +321,50 @@ class TestDIFSASRecAttributeLoss(unittest.TestCase):
             stub, torch.zeros(3, 2), {"cat": torch.tensor([1, 2, 3])}
         )
         self.assertTrue(torch.isfinite(loss))
+
+
+class TestDIFSASRecConfigValidation(unittest.TestCase):
+    """Bad option combinations raise a clear ValueError in __init__."""
+
+    def _build(self, extra, dataset=None):
+        cfg = _MockConfig(extra)
+        dataset = dataset or _MockDataset(n_items=N_ITEMS)
+        return DIFSASRec(cfg, dataset)
+
+    def test_aap_with_bpr_loss_rejected(self):
+        with self.assertRaisesRegex(ValueError, "only supported with loss_type 'CE'"):
+            self._build(
+                {
+                    "loss_type": "BPR",
+                    "attribute_predictor": "linear",
+                    "selected_features": ["cat"],
+                }
+            )
+
+    def test_selected_feature_missing_from_item_feat(self):
+        with self.assertRaisesRegex(ValueError, "not an item feature"):
+            self._build({"selected_features": ["nope"]})
+
+    def test_selected_feature_not_item_feature_when_no_item_feat(self):
+        dataset = _MockDataset(n_items=N_ITEMS)
+        dataset.item_feat = None
+        with self.assertRaisesRegex(ValueError, "not an item feature"):
+            self._build({"selected_features": ["cat"]}, dataset)
+
+    def test_float_feature_needs_numerical_features(self):
+        dataset = _MockDataset(item_fields={"price": FeatureType.FLOAT})
+        with self.assertRaisesRegex(ValueError, "numerical_features"):
+            self._build({"selected_features": ["price"]}, dataset)
+
+    def test_aap_rejects_float_feature_even_if_numerical(self):
+        dataset = _MockDataset(
+            item_fields={"price": FeatureType.FLOAT}, numerical_features=["price"]
+        )
+        with self.assertRaisesRegex(ValueError, "needs TOKEN or TOKEN_SEQ"):
+            self._build(
+                {"selected_features": ["price"], "attribute_predictor": "linear"},
+                dataset,
+            )
 
 
 if __name__ == "__main__":

@@ -348,6 +348,28 @@ class DIFSASRec(SequentialRecommender):
                 f"{sorted(overlap)} appear in both selected_features and context_fields"
             )
 
+        # -- Auxiliary Attribute Prediction (AAP), as in AIM-SE/DIF-SR sasrecd.py --
+        if self.attribute_predictor not in ("", "not", "linear", "MLP"):
+            raise ValueError(
+                "attribute_predictor must be one of '', 'not', 'linear', 'MLP'; "
+                f"got {self.attribute_predictor!r}"
+            )
+        self.use_aap = self.attribute_predictor in ("linear", "MLP")
+        if self.use_aap:
+            if self.loss_type != "CE":
+                raise ValueError(
+                    "attribute_predictor is only supported with loss_type 'CE'; "
+                    f"got loss_type {self.loss_type!r}."
+                )
+            if not self.selected_features:
+                raise ValueError(
+                    "attribute_predictor requires selected_features (AAP predicts "
+                    "the attributes of the target item)."
+                )
+            if len(self.lamdas) < len(self.selected_features):
+                raise ValueError("lamdas must give one weight per selected feature")
+        self._validate_selected_features(dataset)
+
         # -- core embeddings --
         self.item_embedding = nn.Embedding(
             self.n_items, self.hidden_size, padding_idx=0
@@ -400,21 +422,8 @@ class DIFSASRec(SequentialRecommender):
             )
             tower_hidden_sizes[feature] = size
 
-        # -- Auxiliary Attribute Prediction (AAP), as in AIM-SE/DIF-SR sasrecd.py --
-        if self.attribute_predictor not in ("", "not", "linear", "MLP"):
-            raise ValueError(
-                "attribute_predictor must be one of '', 'not', 'linear', 'MLP'; "
-                f"got {self.attribute_predictor!r}"
-            )
-        self.use_aap = self.attribute_predictor in ("linear", "MLP")
+        # -- AAP heads: one per selected feature (config checked above) --
         if self.use_aap:
-            if not self.selected_features:
-                raise ValueError(
-                    "attribute_predictor requires selected_features (AAP predicts "
-                    "the attributes of the target item)."
-                )
-            if len(self.lamdas) < len(self.selected_features):
-                raise ValueError("lamdas must give one weight per selected feature")
             self.n_attributes = {
                 f: len(dataset.field2token_id[f]) for f in self.selected_features
             }
@@ -461,6 +470,37 @@ class DIFSASRec(SequentialRecommender):
             # _fill_nan fills the [PAD] row with the column mean; restore zeros
             self.context_lookup[field].weight.data[0].zero_()
             self.context_lookup[field].weight.requires_grad = False
+
+    def _validate_selected_features(self, dataset):
+        """Fail early, with a clear message, on unusable ``selected_features``."""
+        if not self.selected_features:
+            return
+        item_feat = getattr(dataset, "item_feat", None)
+        categorical = (FeatureType.TOKEN, FeatureType.TOKEN_SEQ)
+        numerical = (FeatureType.FLOAT, FeatureType.FLOAT_SEQ)
+        for feature in self.selected_features:
+            if item_feat is None or feature not in item_feat:
+                raise ValueError(
+                    f"selected_features: '{feature}' is not an item feature "
+                    f"(it must be a column of the .item file)."
+                )
+            ftype = dataset.field2type[feature]
+            if ftype in categorical:
+                continue
+            if self.use_aap:
+                raise ValueError(
+                    f"selected_features: '{feature}' has type {ftype!r}; attribute "
+                    f"prediction needs TOKEN or TOKEN_SEQ features."
+                )
+            # FeatureSeqEmbLayer only embeds FLOAT / FLOAT_SEQ listed here
+            if ftype in numerical and feature in dataset.config["numerical_features"]:
+                continue
+            raise ValueError(
+                f"selected_features: '{feature}' has type {ftype!r}; expected TOKEN, "
+                f"TOKEN_SEQ, or a FLOAT / FLOAT_SEQ field listed in "
+                f"numerical_features. (Frozen pre-computed vectors go in "
+                f"context_fields.)"
+            )
 
     def _build_attribute_predictor(self, n_attributes):
         """One AAP head: sequence representation -> logits over an attribute's classes."""
