@@ -53,7 +53,7 @@ def full_sort_scores(uid_series, model, test_data, device=None):
         _, index = (dataset.inter_feat[uid_field] == uid_series[:, None]).nonzero(
             as_tuple=True
         )
-        input_interaction = dataset[index]
+        input_interaction = test_data.transform(dataset, dataset[index])
         history_index = None
 
     # Get scores of all items

@@ -15,9 +15,13 @@ from unittest.mock import Mock
 import torch
 from scipy.sparse import coo_matrix
 
+from recbole.config import Config
+from recbole.data import create_dataset, data_preparation
 from recbole.model.general_recommender.fism import FISM
 from recbole.model.knowledge_aware_recommender.kgat import KGAT
 from recbole.quick_start import objective_function
+from recbole.utils import get_model
+from recbole.utils.case_study import full_sort_scores
 
 current_path = os.path.dirname(os.path.realpath(__file__))
 config_file_list = [os.path.join(current_path, "test_model.yaml")]
@@ -716,6 +720,27 @@ class TestSequentialRecommender(unittest.TestCase):
             "transform": "inverse_itemseq",
         }
         quick_test(config_dict)
+
+    def test_shan_full_sort_agrees_with_predict(self):
+        config = Config(
+            model="SHAN",
+            config_file_list=config_file_list,
+            config_dict={"train_neg_sample_args": None},
+        )
+        dataset = create_dataset(config)
+        train_data, _, test_data = data_preparation(config, dataset)
+        model = get_model("SHAN")(config, train_data.dataset).eval()
+        interaction = next(iter(test_data))[0]
+        rows = torch.arange(len(interaction))
+        uid = interaction[model.USER_ID][:1]
+
+        scores = model.full_sort_predict(interaction)
+        torch.testing.assert_close(
+            scores[rows, interaction[model.ITEM_ID]], model.predict(interaction)
+        )
+        torch.testing.assert_close(
+            full_sort_scores(uid, model, test_data)[0, 1:], scores[0, 1:]
+        )
 
     def test_hgn(self):
         config_dict = {"model": "HGN", "train_neg_sample_args": None}
