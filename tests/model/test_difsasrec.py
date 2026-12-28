@@ -297,6 +297,15 @@ class TestDIFSASRecAttributeLoss(unittest.TestCase):
         self.assertGreaterEqual(loss_dup.item(), 0.0)
         self.assertAlmostEqual(loss_dup.item(), loss_once.item(), places=6)
 
+    def test_mlp_head_handles_batch_of_one(self):
+        # the last training batch can have a single row (drop_last=False)
+        stub = types.SimpleNamespace(
+            attribute_predictor="MLP", hidden_size=8, layer_norm_eps=1e-12
+        )
+        head = DIFSASRec._build_attribute_predictor(stub, 5).train()
+        self.assertFalse(any(isinstance(m, nn.BatchNorm1d) for m in head.modules()))
+        self.assertEqual(head(torch.randn(1, 8)).shape, (1, 5))
+
     def test_single_valued_token_feature(self):
         stub = self._stub()
         loss = DIFSASRec._attribute_loss(

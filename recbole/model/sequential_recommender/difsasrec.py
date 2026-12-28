@@ -420,17 +420,7 @@ class DIFSASRec(SequentialRecommender):
             }
             self.ap = nn.ModuleList()
             for f in self.selected_features:
-                if self.attribute_predictor == "linear":
-                    self.ap.append(nn.Linear(self.hidden_size, self.n_attributes[f]))
-                else:
-                    self.ap.append(
-                        nn.Sequential(
-                            nn.Linear(self.hidden_size, self.hidden_size),
-                            nn.BatchNorm1d(self.hidden_size),
-                            nn.ReLU(),
-                            nn.Linear(self.hidden_size, self.n_attributes[f]),
-                        )
-                    )
+                self.ap.append(self._build_attribute_predictor(self.n_attributes[f]))
 
         # -- DIF transformer encoder --
         self.dif_encoder = _DIFTransformerEncoder(
@@ -471,6 +461,19 @@ class DIFSASRec(SequentialRecommender):
             # _fill_nan fills the [PAD] row with the column mean; restore zeros
             self.context_lookup[field].weight.data[0].zero_()
             self.context_lookup[field].weight.requires_grad = False
+
+    def _build_attribute_predictor(self, n_attributes):
+        """One AAP head: sequence representation -> logits over an attribute's classes."""
+        if self.attribute_predictor == "linear":
+            return nn.Linear(self.hidden_size, n_attributes)
+        # LayerNorm rather than BatchNorm: the last training batch can hold a single
+        # sequence (drop_last=False), which BatchNorm1d rejects in training mode.
+        return nn.Sequential(
+            nn.Linear(self.hidden_size, self.hidden_size),
+            nn.LayerNorm(self.hidden_size, eps=self.layer_norm_eps),
+            nn.ReLU(),
+            nn.Linear(self.hidden_size, n_attributes),
+        )
 
     def _init_weights(self, module):
         """Initialize the weights"""
