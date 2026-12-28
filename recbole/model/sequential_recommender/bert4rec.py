@@ -107,17 +107,13 @@ class BERT4Rec(SequentialRecommender):
             module.bias.data.zero_()
 
     def reconstruct_test_data(self, item_seq, item_seq_len):
-        """
-        Add mask token at the last position according to the lengths of item_seq
-        """
-        padding = torch.zeros(
-            item_seq.size(0), dtype=torch.long, device=item_seq.device
-        )  # [B]
-        item_seq = torch.cat((item_seq, padding.unsqueeze(-1)), dim=-1)  # [B max_len+1]
-        for batch_id, last_position in enumerate(item_seq_len):
-            item_seq[batch_id][last_position] = self.mask_token
-        item_seq = item_seq[:, 1:]
-        return item_seq
+        """Append a mask, dropping the oldest item only for full histories."""
+        item_seq_len = item_seq_len.reshape(item_seq.size(0), 1)
+        full = item_seq_len == item_seq.size(1)
+        padding = item_seq.new_zeros((item_seq.size(0), 1), dtype=torch.long)
+        padded = torch.cat((item_seq, padding), dim=1)
+        padded.scatter_(1, item_seq_len, self.mask_token)
+        return torch.where(full, padded[:, 1:], padded[:, :-1])
 
     def forward(self, item_seq):
         position_ids = torch.arange(
@@ -215,13 +211,16 @@ class BERT4Rec(SequentialRecommender):
         else:
             raise NotImplementedError("Make sure 'loss_type' in ['BPR', 'CE']!")
 
-    def predict(self, interaction):
+    def _get_test_output(self, interaction):
         item_seq = interaction[self.ITEM_SEQ]
         item_seq_len = interaction[self.ITEM_SEQ_LEN]
+        masked_seq = self.reconstruct_test_data(item_seq, item_seq_len)
+        mask_index = item_seq_len.clamp(max=item_seq.size(1) - 1)
+        return self.gather_indexes(self.forward(masked_seq), mask_index)
+
+    def predict(self, interaction):
         test_item = interaction[self.ITEM_ID]
-        item_seq = self.reconstruct_test_data(item_seq, item_seq_len)
-        seq_output = self.forward(item_seq)
-        seq_output = self.gather_indexes(seq_output, item_seq_len - 1)  # [B H]
+        seq_output = self._get_test_output(interaction)
         test_item_emb = self.item_embedding(test_item)
         scores = (torch.mul(seq_output, test_item_emb)).sum(dim=1) + self.output_bias[
             test_item
@@ -229,11 +228,7 @@ class BERT4Rec(SequentialRecommender):
         return scores
 
     def full_sort_predict(self, interaction):
-        item_seq = interaction[self.ITEM_SEQ]
-        item_seq_len = interaction[self.ITEM_SEQ_LEN]
-        item_seq = self.reconstruct_test_data(item_seq, item_seq_len)
-        seq_output = self.forward(item_seq)
-        seq_output = self.gather_indexes(seq_output, item_seq_len - 1)  # [B H]
+        seq_output = self._get_test_output(interaction)
         test_items_emb = self.item_embedding.weight[
             : self.n_items
         ]  # delete masked token
