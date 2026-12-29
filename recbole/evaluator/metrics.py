@@ -101,16 +101,16 @@ class MAP(TopkMetric):
     average precision for the relevant items.
 
     Note:
-        In this case the normalization factor used is :math:`\frac{1}{min(|\hat R(u)|, K)}`, which prevents your
-        AP score from being unfairly suppressed when your number of recommendations couldn't possibly capture
-        all the correct ones.
+        For each user, divide the sum of precisions at relevant ranks by
+        :math:`\min(|R(u)|, K)`, the number of relevant items capped at K.
 
     .. _MAP: http://sdsawtelle.github.io/blog/output/mean-average-precision-MAP-for-recommender-systems.html#MAP-for-Recommender-Algorithms
 
     .. math::
-       \mathrm{MAP@K} = \frac{1}{|U|}\sum_{u \in U} (\frac{1}{min(|\hat R(u)|, K)} \sum_{j=1}^{|\hat{R}(u)|} I\left(\hat{R}_{j}(u) \in R(u)\right) \cdot  Precision@j)
+       \mathrm{MAP@K} = \frac{1}{|U|}\sum_{u \in U} (\frac{1}{\min(|R(u)|, K)} \sum_{j=1}^{|\hat{R}(u)|} I\left(\hat{R}_{j}(u) \in R(u)\right) \cdot \mathrm{Precision@j})
 
-    :math:`\hat{R}_{j}(u)` is the j-th item in the recommendation list of \hat R (u)).
+    :math:`\hat{R}_{j}(u)` is the j-th recommendation for user :math:`u`.
+    Precision@j is the fraction of that user's first j recommendations that are relevant.
     """
 
     def __init__(self, config):
