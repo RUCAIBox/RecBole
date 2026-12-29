@@ -9,6 +9,7 @@
 
 import os
 import unittest
+from unittest.mock import patch
 
 from recbole.config import Config
 
@@ -50,6 +51,27 @@ class TestConfigClass(unittest.TestCase):
         self.assertIsInstance(config["topk"], list)
         self.assertIsInstance(config["valid_metric"], str)
         self.assertIsInstance(config["eval_batch_size"], int)
+
+    def test_single_process_device(self):
+        for use_gpu, gpu_id, available, expected in [
+            (False, "0", True, "cpu"),
+            (True, "0", True, "cuda"),
+            (True, "0", False, "cpu"),
+            (True, "", True, "cpu"),
+        ]:
+            with self.subTest(use_gpu=use_gpu, gpu_id=gpu_id, available=available):
+                with patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "2"}), patch(
+                    "torch.cuda.is_available", return_value=available
+                ):
+                    config = Config(
+                        model="BPR",
+                        dataset="ml-100k",
+                        config_dict={"use_gpu": use_gpu, "gpu_id": gpu_id},
+                    )
+                    self.assertEqual(config["device"].type, expected)
+                    self.assertEqual(
+                        os.environ["CUDA_VISIBLE_DEVICES"], gpu_id if use_gpu else "2"
+                    )
 
     def test_default_context_settings(self):
         config = Config(model="FM", dataset="ml-100k")
