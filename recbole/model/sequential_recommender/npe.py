@@ -18,7 +18,7 @@ Reference code:
 
 import torch
 import torch.nn as nn
-from torch.nn.init import xavier_normal_
+from torch.nn.init import constant_, xavier_normal_
 
 from recbole.model.abstract_recommender import SequentialRecommender
 from recbole.model.loss import BPRLoss
@@ -65,11 +65,13 @@ class NPE(SequentialRecommender):
     def _init_weights(self, module):
         if isinstance(module, nn.Embedding):
             xavier_normal_(module.weight.data)
+            if module.padding_idx is not None:
+                constant_(module.weight.data[module.padding_idx], 0)
 
     def forward(self, seq_item, user):
         user_embedding = self.dropout(self.relu(self.user_embedding(user)))
         # batch_size * embedding_size
-        seq_item_embedding = self.item_embedding(seq_item).sum(dim=1)
+        seq_item_embedding = self.embedding_seq_item(seq_item).sum(dim=1)
         seq_item_embedding = self.dropout(self.relu(seq_item_embedding))
         # batch_size * embedding_size
 
