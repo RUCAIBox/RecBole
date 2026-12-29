@@ -480,7 +480,9 @@ class Config(object):
         else:
             self.final_config_dict["gpu_id"] = str(self.final_config_dict["gpu_id"])
         gpu_id = self.final_config_dict["gpu_id"]
-        os.environ["CUDA_VISIBLE_DEVICES"] = gpu_id
+        use_gpu = self.final_config_dict["use_gpu"]
+        if use_gpu or "local_rank" in self.final_config_dict:
+            os.environ["CUDA_VISIBLE_DEVICES"] = gpu_id
         import torch
 
         if "local_rank" not in self.final_config_dict:
@@ -488,7 +490,7 @@ class Config(object):
             self.final_config_dict["local_rank"] = 0
             self.final_config_dict["device"] = (
                 torch.device("cpu")
-                if len(gpu_id) == 0 or not torch.cuda.is_available()
+                if not use_gpu or not gpu_id or not torch.cuda.is_available()
                 else torch.device("cuda")
             )
         else:
