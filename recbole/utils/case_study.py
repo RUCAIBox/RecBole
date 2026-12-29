@@ -18,12 +18,29 @@ import torch
 from recbole.data.interaction import Interaction
 
 
+def _latest_indices(dataset, uid_series):
+    """Select one test row per request, breaking timestamp ties by last row."""
+    if dataset.time_field not in dataset.inter_feat:
+        raise ValueError("latest_only requires TIME_FIELD in the test data.")
+    users = dataset.inter_feat[dataset.uid_field].numpy()
+    times = dataset.inter_feat[dataset.time_field].numpy()
+    if not np.isfinite(times).all():
+        raise ValueError("latest_only requires finite TIME_FIELD values.")
+    order = np.lexsort((times, users))
+    requested = uid_series.numpy()
+    positions = np.searchsorted(users[order], requested, side="right") - 1
+    if (positions < 0).any() or not np.array_equal(users[order[positions]], requested):
+        raise ValueError("Every requested user must have a test history.")
+    return torch.from_numpy(order[positions])
+
+
 @torch.no_grad()
-def full_sort_scores(uid_series, model, test_data, device=None):
+def full_sort_scores(uid_series, model, test_data, device=None, *, latest_only=False):
     """Calculate the scores of all items for each user in uid_series.
 
     Note:
-        The score of [pad] and history items will be set into -inf.
+        Padding is masked for all models. History items are masked for
+        non-sequential models.
 
     Args:
         uid_series (numpy.ndarray or list): User id series.
@@ -31,6 +48,10 @@ def full_sort_scores(uid_series, model, test_data, device=None):
         test_data (FullSortEvalDataLoader): The test_data of model.
         device (torch.device, optional): The device which model will run on. Defaults to ``None``.
             Note: ``device=None`` is equivalent to ``device=torch.device('cpu')``.
+        latest_only (bool): For sequential data, score only the last test history
+            per requested user by TIME_FIELD, breaking ties by last dataset row.
+            Requires a test history for each user. Defaults to scoring all matching
+            histories in request order.
 
     Returns:
         torch.Tensor: the scores of all items for each user in uid_series.
@@ -50,9 +71,12 @@ def full_sort_scores(uid_series, model, test_data, device=None):
         history_col = torch.cat(list(history_item))
         history_index = history_row, history_col
     else:
-        _, index = (dataset.inter_feat[uid_field] == uid_series[:, None]).nonzero(
-            as_tuple=True
-        )
+        if latest_only:
+            index = _latest_indices(dataset, uid_series)
+        else:
+            _, index = (dataset.inter_feat[uid_field] == uid_series[:, None]).nonzero(
+                as_tuple=True
+            )
         input_interaction = test_data.transform(dataset, dataset[index])
         history_index = None
 
@@ -61,10 +85,9 @@ def full_sort_scores(uid_series, model, test_data, device=None):
     try:
         scores = model.full_sort_predict(input_interaction)
     except NotImplementedError:
+        num_rows = len(input_interaction)
         input_interaction = input_interaction.repeat_interleave(dataset.item_num)
-        input_interaction.update(
-            test_data.dataset.get_item_feature().to(device).repeat(len(uid_series))
-        )
+        input_interaction.update(dataset.get_item_feature().to(device).repeat(num_rows))
         scores = model.predict(input_interaction)
 
     scores = scores.view(-1, dataset.item_num)
@@ -75,11 +98,12 @@ def full_sort_scores(uid_series, model, test_data, device=None):
     return scores
 
 
-def full_sort_topk(uid_series, model, test_data, k, device=None):
+def full_sort_topk(uid_series, model, test_data, k, device=None, *, latest_only=False):
     """Calculate the top-k items' scores and ids for each user in uid_series.
 
     Note:
-        The score of [pad] and history items will be set into -inf.
+        Padding is masked for all models. History items are masked for
+        non-sequential models.
 
     Args:
         uid_series (numpy.ndarray): User id series.
@@ -88,11 +112,15 @@ def full_sort_topk(uid_series, model, test_data, k, device=None):
         k (int): The top-k items.
         device (torch.device, optional): The device which model will run on. Defaults to ``None``.
             Note: ``device=None`` is equivalent to ``device=torch.device('cpu')``.
+        latest_only (bool): For sequential data, select one history per requested
+            user as in full_sort_scores. Defaults to all matching test histories.
 
     Returns:
         tuple:
             - topk_scores (torch.Tensor): The scores of topk items.
             - topk_index (torch.Tensor): The index of topk items, which is also the internal ids of items.
     """
-    scores = full_sort_scores(uid_series, model, test_data, device)
+    scores = full_sort_scores(
+        uid_series, model, test_data, device, latest_only=latest_only
+    )
     return torch.topk(scores, k)
