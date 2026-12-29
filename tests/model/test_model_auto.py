@@ -20,7 +20,7 @@ from recbole.data import create_dataset, data_preparation
 from recbole.model.general_recommender.fism import FISM
 from recbole.model.knowledge_aware_recommender.kgat import KGAT
 from recbole.quick_start import objective_function
-from recbole.utils import get_model
+from recbole.utils import get_model, init_seed
 from recbole.utils.case_study import full_sort_scores
 
 current_path = os.path.dirname(os.path.realpath(__file__))
@@ -752,6 +752,24 @@ class TestSequentialRecommender(unittest.TestCase):
             "loss_type": "BPR",
         }
         quick_test(config_dict)
+
+    def test_hgn_BPR_loss_agrees_with_predict(self):
+        config = Config(
+            model="HGN",
+            config_file_list=config_file_list,
+            config_dict={"loss_type": "BPR", "reg_weight": [0.0, 0.0]},
+        )
+        init_seed(config["seed"], config["reproducibility"])
+        dataset = create_dataset(config)
+        train_data, _, _ = data_preparation(config, dataset)
+        model = get_model("HGN")(config, train_data.dataset)
+        interaction = next(iter(train_data))
+
+        loss = model.calculate_loss(interaction)
+        pos_score = model.predict(interaction)
+        interaction[model.ITEM_ID] = interaction[model.NEG_ITEM_ID]
+        neg_score = model.predict(interaction)
+        torch.testing.assert_close(loss, model.loss_fct(pos_score, neg_score))
 
     def test_fossil(self):
         config_dict = {"model": "FOSSIL", "train_neg_sample_args": None}
