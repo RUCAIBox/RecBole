@@ -12,6 +12,7 @@ import logging
 import os
 
 import pytest
+import torch
 from recbole.data.dataloader.general_dataloader import (
     NegSampleEvalDataLoader,
     FullSortEvalDataLoader,
@@ -19,6 +20,7 @@ from recbole.data.dataloader.general_dataloader import (
 
 from recbole.config import Config
 from recbole.data import create_dataset, data_preparation
+from recbole.data.utils import load_split_dataloaders
 from recbole.utils import init_seed
 
 current_path = os.path.dirname(os.path.realpath(__file__))
@@ -55,6 +57,49 @@ class TestGeneralDataloader:
         assert [len(loader.dataset) for loader in loaders] == [30, 10, 10]
         test_items = loaders[2].dataset.inter_feat["item_id"].tolist()
         assert sorted(test_items) == list(range(41, 51))
+
+    def test_cached_dataloaders_use_current_loader_settings(self, tmp_path):
+        args = {
+            "model": "BPR",
+            "dataset": "general_dataloader",
+            "data_path": current_path,
+            "load_col": None,
+            "checkpoint_dir": str(tmp_path),
+            "use_gpu": False,
+            "eval_args": {"split": {"RS": [0.8, 0.1, 0.1]}, "order": "TO"},
+            "train_batch_size": 40,
+            "eval_batch_size": 100,
+        }
+        new_dataloader(config_dict={**args, "save_dataloaders": True})
+
+        # Unchanged settings still use the saved loaders.
+        config = Config(config_dict=args)
+        assert load_split_dataloaders(config) is not None
+
+        train_data, _, _ = new_dataloader(config_dict={**args, "train_batch_size": 10})
+        assert [len(batch) for batch in train_data] == [10] * 4
+
+        # One full ranking batch holds eval_batch_size // item_num users.
+        eval_args = {**args, "eval_batch_size": 1000}
+        _, valid_data, _ = new_dataloader(config_dict=eval_args)
+        assert valid_data.batch_sampler.batch_size == valid_data.step
+
+        train_data, _, _ = new_dataloader(config_dict={**args, "shuffle": False})
+        items = torch.cat([batch["item_id"] for batch in train_data])
+        assert items.tolist() == list(range(1, 41))
+
+        neg_sample_args = {
+            "distribution": "popularity",
+            "sample_num": 1,
+            "alpha": 0.5,
+            "dynamic": False,
+            "candidate_num": 0,
+        }
+        train_data, _, _ = new_dataloader(
+            config_dict={**args, "train_neg_sample_args": neg_sample_args}
+        )
+        assert train_data._sampler.distribution == "popularity"
+        assert train_data._sampler.alpha == 0.5
 
     def test_general_dataloader(self):
         train_batch_size = 6
