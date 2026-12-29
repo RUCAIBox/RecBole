@@ -344,9 +344,7 @@ class Interaction(object):
                 key = self.interaction[b]
             else:
                 key = self.interaction[b][..., 0]
-            index = np.argsort(key, kind="stable")
-            if not a:
-                index = torch.tensor(np.array(index)[::-1])
+            _, index = torch.sort(key, stable=True, descending=not a)
             self._reindex(index)
 
     def add_prefix(self, prefix):
