@@ -39,6 +39,7 @@ class Random(GeneralRecommender):
 
     def full_sort_predict(self, interaction):
         batch_user_num = interaction[self.USER_ID].shape[0]
-        result = torch.rand(self.n_items, 1).to(torch.float64)
-        result = torch.repeat_interleave(result.unsqueeze(0), batch_user_num, dim=0)
+        result = torch.rand(
+            batch_user_num, self.n_items, dtype=torch.float64, device=self.device
+        )
         return result.view(-1)
