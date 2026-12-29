@@ -19,6 +19,7 @@ from recbole.config import Config
 from recbole.data import create_dataset, data_preparation
 from recbole.model.general_recommender.fism import FISM
 from recbole.model.knowledge_aware_recommender.kgat import KGAT
+from recbole.model.sequential_recommender.npe import NPE
 from recbole.quick_start import objective_function
 from recbole.utils import get_model
 from recbole.utils.case_study import full_sort_scores
@@ -697,6 +698,33 @@ class TestSequentialRecommender(unittest.TestCase):
     def test_npe(self):
         config_dict = {"model": "NPE", "train_neg_sample_args": None}
         quick_test(config_dict)
+
+    def test_npe_uses_context_embedding_of_viewed_items(self):
+        # Viewed items have an embedding of their own, and padding adds nothing.
+        dataset = Mock()
+        dataset.num.side_effect = {"user_id": 3, "item_id": 5}.__getitem__
+        config = {
+            "USER_ID_FIELD": "user_id",
+            "ITEM_ID_FIELD": "item_id",
+            "LIST_SUFFIX": "_list",
+            "ITEM_LIST_LENGTH_FIELD": "item_length",
+            "NEG_PREFIX": "neg_",
+            "MAX_ITEM_LIST_LENGTH": 4,
+            "device": "cpu",
+            "embedding_size": 8,
+            "dropout_prob": 0.0,
+            "loss_type": "CE",
+        }
+        model = NPE(config, dataset)
+        user = torch.tensor([1, 2])
+        item_seq = torch.tensor([[3, 1, 0, 0], [2, 0, 0, 0]])
+
+        context = model.embedding_seq_item.weight
+        viewed = torch.stack([context[3] + context[1], context[2]])
+        torch.testing.assert_close(
+            model.forward(item_seq, user),
+            model.user_embedding(user).relu() + viewed.relu(),
+        )
 
     def test_npe_with_BPR_loss(self):
         config_dict = {
