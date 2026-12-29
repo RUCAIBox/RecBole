@@ -129,7 +129,16 @@ def load_split_dataloaders(config):
             dataloaders.append(data_loader)
 
         train_data, valid_data, test_data = dataloaders
-    for arg in dataset_arguments + ["seed", "repeatable", "eval_args"]:
+    # Batch sizes, shuffling and the negative sampler are fixed when a loader is built.
+    dataloader_arguments = [
+        "train_batch_size",
+        "eval_batch_size",
+        "train_neg_sample_args",
+        "shuffle",
+    ]
+    for arg in (
+        dataset_arguments + ["seed", "repeatable", "eval_args"] + dataloader_arguments
+    ):
         if config[arg] != train_data.config[arg]:
             return None
     # Older loaders may have been built with a stale dataset split.
