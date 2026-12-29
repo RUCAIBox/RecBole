@@ -16,6 +16,7 @@ import pytest
 
 from recbole.config import Config
 from recbole.data import create_dataset
+from recbole.data.interaction import Interaction
 from recbole.utils import init_seed
 
 current_path = os.path.dirname(os.path.realpath(__file__))
@@ -1159,6 +1160,28 @@ class TestInteraction:
         assert isinstance(filled, np.ndarray)
         assert filled.dtype == float
         assert filled.size == 0
+
+    @pytest.mark.parametrize(
+        "by, ascending, expected",
+        [
+            ("time", False, [0, 3, 4, 1, 2]),
+            (["user", "time"], [False, True], [1, 3, 2, 4, 0]),
+            (["user", "time"], [True, False], [0, 4, 2, 3, 1]),
+            (["user", "time"], False, [3, 1, 0, 4, 2]),
+        ],
+    )
+    def test_sort_descending(self, by, ascending, expected):
+        interaction = Interaction(
+            {
+                "user": [1, 2, 1, 2, 1],
+                "time": [3, 1, 1, 2, 2],
+                "row": [0, 1, 2, 3, 4],
+            }
+        )
+
+        interaction.sort(by=by, ascending=ascending)
+
+        assert interaction["row"].tolist() == expected
 
 
 if __name__ == "__main__":
