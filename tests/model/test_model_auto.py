@@ -694,6 +694,28 @@ class TestSequentialRecommender(unittest.TestCase):
         }
         quick_test(config_dict)
 
+    def test_hrm_average_pooling_uses_last_high_order_items(self):
+        config = Config(
+            model="HRM",
+            config_file_list=config_file_list,
+            config_dict={
+                "high_order": 2,
+                "pooling_type_layer_1": "average",
+                "pooling_type_layer_2": "average",
+                "train_neg_sample_args": None,
+            },
+        )
+        model = get_model("HRM")(config, create_dataset(config)).eval()
+        user = torch.tensor([1, 2])
+        item_seq = torch.tensor([[1, 2, 3, 4], [5, 0, 0, 0]])
+        item_seq_len = torch.tensor([4, 1])
+
+        output = model.forward(item_seq, user, item_seq_len)
+        item_emb = model.item_embedding.weight
+        history = torch.stack([(item_emb[3] + item_emb[4]) / 2, item_emb[5]])
+        torch.testing.assert_close(output, (model.user_embedding(user) + history) / 2)
+        self.assertEqual(item_seq_len.tolist(), [4, 1])
+
     def test_npe(self):
         config_dict = {"model": "NPE", "train_neg_sample_args": None}
         quick_test(config_dict)
