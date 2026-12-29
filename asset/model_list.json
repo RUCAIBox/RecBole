@@ -2228,6 +2228,20 @@
         "ref_code": "https://github.com/jiangyiheng1/TriMLP",
         "repository": "RecBole",
         "repo_link": "https://github.com/RUCAIBox/RecBole"
+      },
+      {
+        "category": "Sequential Recommendation",
+        "cate_link":  "/docs/user_guide/model_intro.html#sequential-recommendation",
+        "year": "2022",
+        "pub": "SIGIR'22",
+        "model": "DIFSASRec",
+        "model_link": "/docs/user_guide/model/sequential/difsasrec.html",
+        "paper": "Decoupled Side Information Fusion for Sequential Recommendation",
+        "paper_link": "https://arxiv.org/abs/2204.11046",
+        "authors": "Yueqi Xie, Peilin Zhou, Sunghun Kim",
+        "ref_code": "https://github.com/AIM-SE/DIF-SR",
+        "repository": "RecBole",
+        "repo_link": "https://github.com/RUCAIBox/RecBole"
       }
   ]
 }
