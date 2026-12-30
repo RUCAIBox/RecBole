@@ -78,7 +78,11 @@ class STAMP(SequentialRecommender):
     def forward(self, item_seq, item_seq_len):
         item_seq_emb = self.item_embedding(item_seq)
         last_inputs = self.gather_indexes(item_seq_emb, item_seq_len - 1)
-        org_memory = item_seq_emb
+        # Initialization and the CE output projection can make the padding row
+        # nonzero. Exclude it from both the mean and the attention-weighted sum.
+        org_memory = item_seq_emb.masked_fill(
+            (item_seq == self.item_embedding.padding_idx).unsqueeze(-1), 0.0
+        )
         ms = torch.div(torch.sum(org_memory, dim=1), item_seq_len.unsqueeze(1).float())
         alpha = self.count_alpha(org_memory, last_inputs, ms)
         vec = torch.matmul(alpha.unsqueeze(1), org_memory)
