@@ -95,6 +95,18 @@ class AbstractSampler(object):
                 small_q.append(l)
             elif self.prob[l] > 1:
                 large_q.append(l)
+        self._build_alias_arrays()
+
+    def _build_alias_arrays(self):
+        """Store the alias table as aligned arrays for vectorized sampling."""
+        size = len(self.prob)
+        self._alias_keys = np.fromiter(self.prob.keys(), dtype=np.int64, count=size)
+        self._alias_probs = np.fromiter(
+            self.prob.values(), dtype=np.float64, count=size
+        )
+        self._alias_values = np.fromiter(
+            (self.alias[key] for key in self.prob), dtype=np.int64, count=size
+        )
 
     def _pop_sampling(self, sample_num):
         """Sample [sample_num] items in the popularity-biased distribution.
@@ -106,18 +118,17 @@ class AbstractSampler(object):
             sample_list (np.array): a list of samples.
         """
 
-        keys = list(self.prob.keys())
-        random_index_list = np.random.randint(0, len(keys), sample_num)
-        random_prob_list = np.random.random(sample_num)
-        final_random_list = []
+        # Samplers in dataloaders saved by older versions do not have the arrays.
+        if not hasattr(self, "_alias_keys"):
+            self._build_alias_arrays()
 
-        for idx, prob in zip(random_index_list, random_prob_list):
-            if self.prob[keys[idx]] > prob:
-                final_random_list.append(keys[idx])
-            else:
-                final_random_list.append(self.alias[keys[idx]])
-
-        return np.array(final_random_list)
+        index = np.random.randint(0, len(self._alias_keys), sample_num)
+        threshold = np.random.random(sample_num)
+        return np.where(
+            self._alias_probs[index] > threshold,
+            self._alias_keys[index],
+            self._alias_values[index],
+        )
 
     def sampling(self, sample_num):
         """Sampling [sample_num] item_ids.
