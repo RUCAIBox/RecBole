@@ -41,6 +41,35 @@ class TestPopularitySampler(unittest.TestCase):
                     expected /= expected.sum()
                     np.testing.assert_allclose(list(actual.values()), expected)
 
+    def test_pop_sampling_matches_alias_table_lookup(self):
+        for counts in ([1, 2, 5, 10], [3, 3, 3, 3]):
+            for alpha in (0.0, 0.5, 1.0):
+                with self.subTest(counts=counts, alpha=alpha):
+                    sampler = self.make_sampler(counts, alpha)
+                    np.random.seed(2020)
+                    samples = sampler.sampling(1000)
+
+                    # Look up the same random draws one at a time.
+                    np.random.seed(2020)
+                    keys = list(sampler.prob)
+                    index = np.random.randint(0, len(keys), 1000)
+                    threshold = np.random.random(1000)
+                    expected = [
+                        keys[i] if sampler.prob[keys[i]] > p else sampler.alias[keys[i]]
+                        for i, p in zip(index, threshold)
+                    ]
+                    np.testing.assert_array_equal(samples, expected)
+
+    def test_pop_sampling_without_saved_alias_arrays(self):
+        sampler = self.make_sampler([1, 2, 5, 10])
+        np.random.seed(2020)
+        expected = sampler.sampling(100)
+        # Mimic a sampler pickled before the arrays were added.
+        for name in ("_alias_keys", "_alias_probs", "_alias_values"):
+            delattr(sampler, name)
+        np.random.seed(2020)
+        np.testing.assert_array_equal(sampler.sampling(100), expected)
+
     def test_popularity_negatives_exclude_observed_items(self):
         sampler = self.make_sampler([1, 2, 5, 10]).set_phase("train")
         users = np.array([1, 2])
