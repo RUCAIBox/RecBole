@@ -32,6 +32,7 @@ class Pop(GeneralRecommender):
     def __init__(self, config, dataset):
         super(Pop, self).__init__(config, dataset)
 
+        self.LABEL = config["LABEL_FIELD"]
         self.item_cnt = torch.zeros(
             self.n_items, 1, dtype=torch.long, device=self.device, requires_grad=False
         )
@@ -44,6 +45,12 @@ class Pop(GeneralRecommender):
 
     def calculate_loss(self, interaction):
         item = interaction[self.ITEM_ID]
+        # Only positive interactions count towards popularity. Pointwise
+        # negative sampling appends sampled negatives (label 0) to the
+        # same batch, and labeled data may contain label-0 rows; counting
+        # them would let random negatives change the popularity ranking.
+        if self.LABEL in interaction:
+            item = item[interaction[self.LABEL] == 1]
         # Use scatter_add_ for proper accumulation of duplicate items in batch
         ones = torch.ones_like(item).unsqueeze(1).to(dtype=self.item_cnt.dtype)
         self.item_cnt.scatter_add_(0, item.unsqueeze(1), ones)
