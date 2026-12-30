@@ -12,11 +12,13 @@ import os
 import unittest
 from unittest.mock import Mock
 
+import numpy as np
 import torch
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, csr_matrix
 
 from recbole.config import Config
 from recbole.data import create_dataset, data_preparation
+from recbole.model.general_recommender.asymknn import AsymKNN
 from recbole.model.general_recommender.fism import FISM
 from recbole.model.knowledge_aware_recommender.kgat import KGAT
 from recbole.quick_start import objective_function
@@ -57,6 +59,46 @@ class TestGeneralRecommender(unittest.TestCase):
     def test_asymitemknn(self):
         config_dict = {"model": "AsymKNN", "knn_method": "item"}
         quick_test(config_dict)
+
+    def test_asymitemknn_score_normalization(self):
+        # User 0 and item 0 are the padding ids. With k=1 the only neighbor of items
+        # 1, 2, 3 and 4 is item 2, 1, 2 and 1, so items 3 and 4 are nobody's neighbor.
+        matrix = np.array(
+            [
+                [0, 0, 0, 0, 0],
+                [0, 1, 1, 0, 0],
+                [0, 1, 1, 0, 0],
+                [0, 1, 1, 1, 0],
+                [0, 1, 0, 0, 1],
+                [0, 1, 0, 0, 1],
+            ]
+        )
+        neighbor = [2, 1, 2, 1]
+        weight = np.array([3 / 15**0.5, 3 / 15**0.5, 1 / 3**0.5, 2 / 10**0.5])
+        history_len = np.array([[2], [2], [3], [2], [2]])
+
+        dataset = Mock()
+        dataset.num.side_effect = {"user": 6, "item": 5}.__getitem__
+        dataset.inter_matrix.return_value = csr_matrix(matrix)
+        for beta in (0.0, 0.5, 1.0):
+            with self.subTest(beta=beta):
+                config = {
+                    "USER_ID_FIELD": "user",
+                    "ITEM_ID_FIELD": "item",
+                    "NEG_PREFIX": "neg_",
+                    "device": "cpu",
+                    "knn_method": "item",
+                    "k": 1,
+                    "alpha": 0.5,
+                    "beta": beta,
+                    "q": 1,
+                }
+                scores = AsymKNN(config, dataset).pred_mat.toarray()
+                # sum_j(w_ij * r_uj) / (|I(u)|^beta * ||w_i||^(2 * (1 - beta)))
+                expected = (matrix[1:, neighbor] * weight) / (
+                    history_len**beta * weight ** (2 * (1 - beta))
+                )
+                np.testing.assert_allclose(scores[1:, 1:], expected, rtol=1e-4)
 
     def test_asymuserknn(self):
         config_dict = {"model": "AsymKNN", "knn_method": "user"}

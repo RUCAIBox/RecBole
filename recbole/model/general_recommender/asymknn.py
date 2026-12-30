@@ -208,9 +208,9 @@ class AsymKNN(GeneralRecommender):
                 np.sqrt(self.interaction_matrix.power(2).sum(axis=1)), 2 * self.beta
             )
             factor2 = np.power(
-                np.sqrt(self.w.power(2).sum(axis=1)), 2 * (1 - self.beta)
+                np.sqrt(self.w.power(2).sum(axis=0)), 2 * (1 - self.beta)
             )
-            denominator = factor1.dot(factor2.T) + 1e-6
+            denominator = factor1.dot(factor2) + 1e-6
 
         self.pred_mat = csr_matrix(nominator / denominator).tolil()
 
