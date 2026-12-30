@@ -276,16 +276,17 @@ class Dice(nn.Module):
 
     .. math::
         p(s)=\frac{1} {1 + e^{-\frac{s-E[s]} {\sqrt {Var[s] + \epsilon}}}}
+
+    :math:`\alpha` is a learnable parameter for each input channel and starts from zero.
     """
 
     def __init__(self, emb_size):
         super(Dice, self).__init__()
 
         self.sigmoid = nn.Sigmoid()
-        self.alpha = torch.zeros((emb_size,))
+        self.alpha = nn.Parameter(torch.zeros(emb_size))
 
     def forward(self, score):
-        self.alpha = self.alpha.to(score.device)
         score_p = self.sigmoid(score)
 
         return self.alpha * (1 - score_p) * score + score_p * score
