@@ -49,6 +49,8 @@ dataset_arguments = [
     'rm_dup_inter', 'val_interval', 'filter_inter_by_user_or_item',
     'user_inter_num_interval', 'item_inter_num_interval',
     'alias_of_user_id', 'alias_of_item_id', 'alias_of_entity_id', 'alias_of_relation_id',
+    'kg_reverse_r', 'entity_kg_num_interval', 'relation_kg_num_interval',
     'preload_weight', 'normalize_field', 'normalize_all',
+    'numerical_features', 'discretization',
     'benchmark_filename',
 ]

@@ -58,6 +58,66 @@ class TestGeneralDataloader:
         test_items = loaders[2].dataset.inter_feat["item_id"].tolist()
         assert sorted(test_items) == list(range(41, 51))
 
+    @pytest.mark.parametrize(
+        "settings",
+        [
+            {"kg_reverse_r": True},
+            {"entity_kg_num_interval": "[2,inf)"},
+            {"relation_kg_num_interval": "[2,inf)"},
+        ],
+    )
+    def test_cached_dataset_uses_current_kg_settings(self, tmp_path, settings):
+        args = {
+            "model": "KGAT",
+            "dataset": "kg_filter_by_triple_num",
+            "data_path": current_path,
+            "load_col": None,
+            "checkpoint_dir": str(tmp_path),
+            "use_gpu": False,
+        }
+        saved = create_dataset(Config(config_dict={**args, "save_dataset": True}))
+        fresh_args = {**args, **settings, "checkpoint_dir": str(tmp_path / "fresh")}
+        fresh = create_dataset(Config(config_dict=fresh_args))
+        assert len(fresh.kg_feat) != len(saved.kg_feat)
+
+        dataset = create_dataset(Config(config_dict={**args, **settings}))
+        assert len(dataset.kg_feat) == len(fresh.kg_feat)
+        assert dataset.relation_num == fresh.relation_num
+
+    @pytest.mark.parametrize(
+        "settings",
+        [
+            {"numerical_features": ["rating"]},
+            {
+                "numerical_features": ["rating", "star"],
+                "discretization": {"rating": {"method": "ED", "bucket": 3}},
+            },
+        ],
+    )
+    def test_cached_dataset_uses_current_numerical_settings(self, tmp_path, settings):
+        args = {
+            "model": "FM",
+            "dataset": "normalize",
+            "data_path": current_path,
+            "load_col": None,
+            "checkpoint_dir": str(tmp_path),
+            "use_gpu": False,
+            "numerical_features": ["rating", "star"],
+        }
+        create_dataset(Config(config_dict={**args, "save_dataset": True}))
+        fresh_args = {**args, **settings, "checkpoint_dir": str(tmp_path / "fresh")}
+        fresh = create_dataset(Config(config_dict=fresh_args))
+
+        # Unchanged settings still use the saved dataset.
+        config = Config(config_dict=args)
+        assert create_dataset(config).config is not config
+
+        dataset = create_dataset(Config(config_dict={**args, **settings}))
+        for field in ["rating", "star"]:
+            values = fresh.inter_feat[field].tolist()
+            assert dataset.inter_feat[field].tolist() == values
+        assert dataset.field2bucketnum == fresh.field2bucketnum
+
     def test_cached_dataloaders_use_current_loader_settings(self, tmp_path):
         args = {
             "model": "BPR",
