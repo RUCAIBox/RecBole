@@ -211,8 +211,9 @@ class TestTopKMetrics(unittest.TestCase):
         # top-2 items are [1, 2] for the first user and [2, 3] for the second one
         scores = torch.tensor([[0.1, 0.9, 0.8, 0.2], [0.3, 0.2, 0.9, 0.7]])
         expected = {
-            "itemcoverage@2": 3 / 4,
-            "giniindex@2": ((-1) * 1 + 1 * 1 + 3 * 2) / (4 * 4),
+            # 4 item ids, of which id 0 is the padding, so 3 items
+            "itemcoverage@2": 3 / 3,
+            "giniindex@2": round(((-2) * 1 + 0 * 1 + 2 * 2) / (3 * 4), 4),
             "averagepopularity@2": ((10 + 4) / 2 + (4 + 2) / 2) / 2,
             "tailpercentage@2": (0 / 2 + 1 / 2) / 2,
         }

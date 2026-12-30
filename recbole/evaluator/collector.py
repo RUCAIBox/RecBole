@@ -84,7 +84,8 @@ class Collector(object):
         """
         if self.register.need("data.num_items"):
             item_id = self.config["ITEM_ID_FIELD"]
-            self.data_struct.set("data.num_items", train_data.dataset.num(item_id))
+            # `dataset.num` also counts the padding item, which is never recommended
+            self.data_struct.set("data.num_items", train_data.dataset.num(item_id) - 1)
         if self.register.need("data.num_users"):
             user_id = self.config["USER_ID_FIELD"]
             self.data_struct.set("data.num_users", train_data.dataset.num(user_id))
