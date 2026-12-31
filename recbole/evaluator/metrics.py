@@ -86,14 +86,11 @@ class MRR(TopkMetric):
         return metric_dict
 
     def metric_info(self, pos_index):
-        idxs = pos_index.argmax(axis=1)
-        result = np.zeros_like(pos_index, dtype=float)
-        for row, idx in enumerate(idxs):
-            if pos_index[row, idx] > 0:
-                result[row, idx:] = 1 / (idx + 1)
-            else:
-                result[row, idx:] = 0
-        return result
+        # A prefix maximum keeps the reciprocal of the first hit, or zero
+        # before that hit and for rows with no hits.
+        ranks = np.arange(1, pos_index.shape[1] + 1)
+        result = pos_index / ranks
+        return np.maximum.accumulate(result, axis=1, out=result)
 
 
 class MAP(TopkMetric):
@@ -124,16 +121,15 @@ class MAP(TopkMetric):
         return metric_dict
 
     def metric_info(self, pos_index, pos_len):
-        pre = pos_index.cumsum(axis=1) / np.arange(1, pos_index.shape[1] + 1)
-        sum_pre = np.cumsum(pre * pos_index.astype(float), axis=1)
-        len_rank = np.full_like(pos_len, pos_index.shape[1])
-        actual_len = np.where(pos_len > len_rank, len_rank, pos_len)
-        result = np.zeros_like(pos_index, dtype=float)
-        for row, lens in enumerate(actual_len):
-            ranges = np.arange(1, pos_index.shape[1] + 1)
-            ranges[lens:] = ranges[lens - 1]
-            result[row] = sum_pre[row] / ranges
-        return result
+        ranks = np.arange(1, pos_index.shape[1] + 1)
+        precision = pos_index.cumsum(axis=1, dtype=float)
+        precision /= ranks
+        precision *= pos_index
+        np.cumsum(precision, axis=1, out=precision)
+        # No positives means a zero numerator at every cutoff.
+        denominator = np.minimum(ranks, np.maximum(pos_len[:, None], 1))
+        precision /= denominator
+        return precision
 
 
 class Recall(TopkMetric):
@@ -184,22 +180,16 @@ class NDCG(TopkMetric):
         return metric_dict
 
     def metric_info(self, pos_index, pos_len):
-        len_rank = np.full_like(pos_len, pos_index.shape[1])
-        idcg_len = np.where(pos_len > len_rank, len_rank, pos_len)
+        ranks = np.arange(1, pos_index.shape[1] + 1)
+        discounts = 1.0 / np.log2(ranks + 1)
+        dcg = np.where(pos_index, discounts, 0.0)
+        np.cumsum(dcg, axis=1, out=dcg)
 
-        iranks = np.zeros_like(pos_index, dtype=float)
-        iranks[:, :] = np.arange(1, pos_index.shape[1] + 1)
-        idcg = np.cumsum(1.0 / np.log2(iranks + 1), axis=1)
-        for row, idx in enumerate(idcg_len):
-            idcg[row, idx:] = idcg[row, idx - 1]
-
-        ranks = np.zeros_like(pos_index, dtype=float)
-        ranks[:, :] = np.arange(1, pos_index.shape[1] + 1)
-        dcg = 1.0 / np.log2(ranks + 1)
-        dcg = np.cumsum(np.where(pos_index, dcg, 0), axis=1)
-
-        result = dcg / idcg
-        return result
+        # Every row uses the same ideal prefix, capped by its positive count.
+        ideal = discounts.cumsum()
+        last = np.clip(pos_len.astype(np.intp), 1, len(ideal)) - 1
+        dcg /= np.minimum(ideal, ideal[last, None])
+        return dcg
 
 
 class Precision(TopkMetric):
