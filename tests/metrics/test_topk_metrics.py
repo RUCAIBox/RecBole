@@ -11,6 +11,7 @@
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.append(os.getcwd())
 from collections import Counter
@@ -182,6 +183,26 @@ class TestTopKMetrics(unittest.TestCase):
                 ]
             ).tolist(),
         )
+
+    def test_reuse_topk_for_item_and_hit_metrics(self):
+        collector = Collector({
+            "metrics": ["ItemCoverage", "Recall"],
+            "eval_args": {"mode": "full"},
+            "topk": [1, 2],
+            "device": "cpu",
+        })
+        scores = torch.tensor([[0.1, 0.9, 0.8], [0.6, 0.1, 0.7]])
+        # Duplicate positives count once, including positives outside the top k.
+        users = torch.tensor([0, 0, 0, 1])
+        items = torch.tensor([2, 2, 0, 2])
+
+        with patch.object(torch, "topk", wraps=torch.topk) as topk:
+            collector.eval_batch_collect(scores, None, users, items)
+            topk.assert_called_once()
+
+        result = collector.get_data_struct()
+        self.assertEqual(result["rec.items"].tolist(), [[1, 2], [2, 0]])
+        self.assertEqual(result["rec.topk"].tolist(), [[0, 1, 2], [1, 0, 1]])
 
     def test_collected_data_based_metrics(self):
         # the resources collected from the training data are plain Python
