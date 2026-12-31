@@ -99,6 +99,43 @@ class TestTopKMetrics(unittest.TestCase):
             ).tolist(),
         )
 
+    def test_rank_metrics_at_each_cutoff(self):
+        # Misses, delayed and repeated hits, and more positives than candidates.
+        hits = np.array(
+            [[0, 0, 0, 0], [0, 1, 0, 1], [1, 0, 1, 0], [0, 0, 0, 1]],
+            dtype=bool,
+        )
+        lengths = np.array([0, 2, 5, 1])
+        for name in ["mrr", "map", "ndcg"]:
+            metric = metrics_dict[name](config)
+            if name == "mrr":
+                scores = metric.metric_info(hits)
+            else:
+                scores = metric.metric_info(hits, lengths)
+            for row, length in enumerate(lengths):
+                for k in range(1, hits.shape[1] + 1):
+                    ranks = np.flatnonzero(hits[row, :k]) + 1
+                    if not len(ranks):
+                        expected = 0.0
+                    elif name == "mrr":
+                        expected = 1 / ranks[0]
+                    elif name == "map":
+                        expected = (np.arange(1, len(ranks) + 1) / ranks).sum()
+                        expected /= min(k, length)
+                    else:
+                        ideal = np.arange(1, min(k, length) + 1)
+                        expected = (1 / np.log2(ranks + 1)).sum()
+                        expected /= (1 / np.log2(ideal + 1)).sum()
+                    self.assertAlmostEqual(scores[row, k - 1], expected)
+
+    def test_cutoff_can_exceed_positive_count_dtype(self):
+        hits = np.arange(300)[None, :] < 60
+        lengths = np.array([60], dtype=np.uint8)
+        for name in ["map", "ndcg"]:
+            with self.subTest(name=name):
+                scores = metrics_dict[name](config).metric_info(hits, lengths)
+                np.testing.assert_allclose(scores, 1.0)
+
     def test_recall(self):
         name = "recall"
         Metric = metrics_dict[name](config)
