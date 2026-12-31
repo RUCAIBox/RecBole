@@ -877,6 +877,66 @@ class TestSeqDataset:
             ]
         ).all()
 
+    @pytest.mark.parametrize("model", ["GRU4Rec", "DIEN"])
+    @pytest.mark.parametrize("max_len", [1, 3, 50])
+    def test_data_augmentation(self, tmp_path, model, max_len):
+        rows = [
+            "user_id:token\titem_id:token\ttimestamp:float\trating:float\ttags:token_seq",
+            "1\t3\t3\t3.0\tb a",
+            "2\t4\t9\t1.5\ta",
+            "1\t1\t1\t1.0\ta b",
+            "3\t5\t5\t5.0\tb",
+            "1\t2\t2\t2.0\tb",
+            "1\t5\t5\t5.0\ta",
+            "2\t3\t8\t0.5\ta b",
+            "1\t4\t4\t4.0\ta",
+            # Dropped by val_interval, together with the longest tag sequence.
+            "2\t1\t7\t99.0\ta b c",
+        ]
+        (tmp_path / "aug").mkdir()
+        (tmp_path / "aug" / "aug.inter").write_text("\n".join(rows) + "\n")
+        dataset = new_dataset(
+            config_dict={
+                "model": model,
+                "dataset": "aug",
+                "data_path": str(tmp_path),
+                "load_col": None,
+                "MAX_ITEM_LIST_LENGTH": max_len,
+                "val_interval": {"rating": "[0,10]"},
+                "train_neg_sample_args": None,
+            }
+        )
+        dataset._change_feat_format()
+        aug = dataset.inter_feat
+
+        # Per user, in order of time. User 3 has no history.
+        timestamps = {1: [1, 2, 3, 4, 5], 2: [8, 9], 3: [5]}
+        ratings = {1: [1, 2, 3, 4, 5], 2: [0.5, 1.5]}
+        tags = {1: ["a b", "b", "b a", "a", "a"], 2: ["a b", "a"]}
+        tag_id = dataset.field2token_id["tags"]
+        users = dataset.id2token("user_id", aug["user_id"]).astype(int)
+        lengths = aug["item_length"].tolist()
+        assert users.tolist() == [1, 1, 1, 1, 2]
+        assert lengths == [min(length, max_len) for length in [1, 2, 3, 4, 1]]
+        assert aug["timestamp"].tolist() == [2, 3, 4, 5, 9]
+
+        for i, (user, length) in enumerate(zip(users, lengths)):
+            end = timestamps[user].index(aug["timestamp"][i])
+            history = slice(end - length, end)
+            for field, values in [("timestamp", timestamps), ("rating", ratings)]:
+                assert aug[f"{field}_list"].shape == (5, max_len)
+                assert aug[f"{field}_list"][i, :length].tolist() == (
+                    values[user][history]
+                )
+                assert not aug[f"{field}_list"][i, length:].any()
+            tag_ids = [
+                ([tag_id[tag] for tag in tag_list.split()] + [0])[:2]
+                for tag_list in tags[user][history]
+            ]
+            assert aug["tags_list"].shape == (5, max_len, 2)
+            assert aug["tags_list"][i, :length].tolist() == tag_ids
+            assert not aug["tags_list"][i, length:].any()
+
     def test_seq_split_by_ratio(self):
         config_dict = {
             "model": "GRU4Rec",

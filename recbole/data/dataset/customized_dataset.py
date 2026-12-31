@@ -16,7 +16,6 @@ We only recommend building customized datasets by inheriting.
 Customized datasets named ``[Model Name]Dataset`` can be automatically called.
 """
 
-import numpy as np
 import torch
 
 from recbole.data.dataset import KGSeqDataset, SequentialDataset
@@ -84,71 +83,30 @@ class DIENDataset(SequentialDataset):
         self._aug_presets()
 
         self._check_field("uid_field", "time_field")
-        max_item_list_len = self.config["MAX_ITEM_LIST_LENGTH"]
         self.sort(by=[self.uid_field, self.time_field], ascending=True)
-        last_uid = None
-        uid_list, item_list_index, target_index, item_list_length = [], [], [], []
-        seq_start = 0
-        for i, uid in enumerate(self.inter_feat[self.uid_field].numpy()):
-            if last_uid != uid:
-                last_uid = uid
-                seq_start = i
-            else:
-                if i - seq_start > max_item_list_len:
-                    seq_start += 1
-                uid_list.append(uid)
-                item_list_index.append(slice(seq_start, i))
-                target_index.append(i)
-                item_list_length.append(i - seq_start)
+        target_index, item_list_length = self._get_history_index()
 
-        uid_list = np.array(uid_list)
-        item_list_index = np.array(item_list_index)
-        target_index = np.array(target_index)
-        item_list_length = np.array(item_list_length, dtype=np.int64)
-
-        new_length = len(item_list_index)
         new_data = self.inter_feat[target_index]
-        new_dict = {
-            self.item_list_length_field: torch.tensor(item_list_length),
-        }
+        new_dict = {self.item_list_length_field: item_list_length}
 
         for field in self.inter_feat:
             if field != self.uid_field:
                 list_field = getattr(self, f"{field}_list_field")
-                list_len = self.field2seqlen[list_field]
-                shape = (
-                    (new_length, list_len)
-                    if isinstance(list_len, int)
-                    else (new_length,) + list_len
-                )
-                if (
-                    self.field2type[field] in [FeatureType.FLOAT, FeatureType.FLOAT_SEQ]
-                    and field in self.config["numerical_features"]
-                ):
-                    shape += (2,)
                 list_ftype = self.field2type[list_field]
                 dtype = (
                     torch.int64
                     if list_ftype in [FeatureType.TOKEN, FeatureType.TOKEN_SEQ]
                     else torch.float64
                 )
-                new_dict[list_field] = torch.zeros(shape, dtype=dtype)
-
-                value = self.inter_feat[field]
-                for i, (index, length) in enumerate(
-                    zip(item_list_index, item_list_length)
-                ):
-                    new_dict[list_field][i][:length] = value[index]
+                new_dict[list_field] = self._get_history(
+                    self.inter_feat[field].to(dtype), target_index, item_list_length
+                )
 
                 # DIEN
                 if field == self.iid_field:
-                    new_dict[self.neg_item_list_field] = torch.zeros(shape, dtype=dtype)
-                    for i, (index, length) in enumerate(
-                        zip(item_list_index, item_list_length)
-                    ):
-                        new_dict[self.neg_item_list_field][i][:length] = (
-                            self.neg_item_list[index]
-                        )
+                    new_dict[self.neg_item_list_field] = self._get_history(
+                        self.neg_item_list.to(dtype), target_index, item_list_length
+                    )
 
         new_data.update(Interaction(new_dict))
         self.inter_feat = new_data
