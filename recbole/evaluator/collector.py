@@ -148,23 +148,21 @@ class Collector(object):
             positive_u(Torch.Tensor): the row index of positive items for each user.
             positive_i(Torch.Tensor): the positive item id for each user.
         """
-        if self.register.need("rec.items"):
+        need_items = self.register.need("rec.items")
+        need_topk = self.register.need("rec.topk")
+        if need_items or need_topk:
+            topk_idx = torch.topk(scores_tensor, max(self.topk), dim=-1).indices
 
-            # get topk
-            _, topk_idx = torch.topk(
-                scores_tensor, max(self.topk), dim=-1
-            )  # n_users x k
+        if need_items:
             self.data_struct.update_tensor("rec.items", topk_idx)
 
-        if self.register.need("rec.topk"):
-
-            _, topk_idx = torch.topk(
-                scores_tensor, max(self.topk), dim=-1
-            )  # n_users x k
-            pos_matrix = torch.zeros_like(scores_tensor, dtype=torch.int)
-            pos_matrix[positive_u, positive_i] = 1
+        if need_topk:
+            # Keep the full catalog mask boolean. Only the selected hits and
+            # per-user counts need to be stored as integers.
+            pos_matrix = torch.zeros_like(scores_tensor, dtype=torch.bool)
+            pos_matrix[positive_u, positive_i] = True
             pos_len_list = pos_matrix.sum(dim=1, keepdim=True)
-            pos_idx = torch.gather(pos_matrix, dim=1, index=topk_idx)
+            pos_idx = torch.gather(pos_matrix, dim=1, index=topk_idx).long()
             result = torch.cat((pos_idx, pos_len_list), dim=1)
             self.data_struct.update_tensor("rec.topk", result)
 
