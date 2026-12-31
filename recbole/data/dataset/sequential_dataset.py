@@ -74,6 +74,44 @@ class SequentialDataset(Dataset):
             self.item_list_length_field, FeatureType.TOKEN, FeatureSource.INTERACTION, 1
         )
 
+    def _get_history_index(self):
+        """Find the interactions that have a history. ``inter_feat`` has to be sorted by user and time.
+
+        Returns:
+            tuple:
+                - Indices of the interactions that are not the first one of their user (torch.Tensor).
+                - Length of the history of each of them, at most ``max_item_list_len`` (torch.Tensor).
+        """
+        uid = self.inter_feat[self.uid_field].numpy()
+        index = np.arange(len(uid), dtype=np.int64)
+        is_first = np.ones(len(uid), dtype=bool)
+        is_first[1:] = uid[1:] != uid[:-1]
+        user_start = np.maximum.accumulate(np.where(is_first, index, 0))
+
+        target_index = index[~is_first]
+        length = target_index - user_start[target_index]
+        length = np.minimum(length, self.max_item_list_len)
+        return torch.from_numpy(target_index), torch.from_numpy(length)
+
+    def _get_history(self, value, target_index, length):
+        """Collect the last ``length[i]`` rows of ``value`` before ``target_index[i]``, padded with zeros.
+
+        Args:
+            value (torch.Tensor): Feature of all interactions, with shape ``[N, *]``.
+            target_index (torch.Tensor): See :meth:`_get_history_index`.
+            length (torch.Tensor): See :meth:`_get_history_index`.
+
+        Returns:
+            torch.Tensor: Histories with shape ``[len(target_index), max_item_list_len, *]``.
+        """
+        max_len = self.max_item_list_len
+        # With max_len extra rows, a full window starts at every interaction.
+        padding = value.new_zeros((max_len,) + value.shape[1:])
+        windows = torch.cat([value, padding]).unfold(0, max_len, 1)
+        history = windows[target_index - length].movedim(-1, 1).contiguous()
+        history[torch.arange(max_len) >= length.unsqueeze(1)] = 0
+        return history
+
     def data_augmentation(self):
         """Augmentation processing for sequential dataset.
 
@@ -96,57 +134,18 @@ class SequentialDataset(Dataset):
         self._aug_presets()
 
         self._check_field("uid_field", "time_field")
-        max_item_list_len = self.config["MAX_ITEM_LIST_LENGTH"]
         self.sort(by=[self.uid_field, self.time_field], ascending=True)
-        last_uid = None
-        uid_list, item_list_index, target_index, item_list_length = [], [], [], []
-        seq_start = 0
-        for i, uid in enumerate(self.inter_feat[self.uid_field].numpy()):
-            if last_uid != uid:
-                last_uid = uid
-                seq_start = i
-            else:
-                if i - seq_start > max_item_list_len:
-                    seq_start += 1
-                uid_list.append(uid)
-                item_list_index.append(slice(seq_start, i))
-                target_index.append(i)
-                item_list_length.append(i - seq_start)
+        target_index, item_list_length = self._get_history_index()
 
-        uid_list = np.array(uid_list)
-        item_list_index = np.array(item_list_index)
-        target_index = np.array(target_index)
-        item_list_length = np.array(item_list_length, dtype=np.int64)
-
-        new_length = len(item_list_index)
         new_data = self.inter_feat[target_index]
-        new_dict = {
-            self.item_list_length_field: torch.tensor(item_list_length),
-        }
+        new_dict = {self.item_list_length_field: item_list_length}
 
         for field in self.inter_feat:
             if field != self.uid_field:
                 list_field = getattr(self, f"{field}_list_field")
-                list_len = self.field2seqlen[list_field]
-                shape = (
-                    (new_length, list_len)
-                    if isinstance(list_len, int)
-                    else (new_length,) + list_len
+                new_dict[list_field] = self._get_history(
+                    self.inter_feat[field], target_index, item_list_length
                 )
-                if (
-                    self.field2type[field] in [FeatureType.FLOAT, FeatureType.FLOAT_SEQ]
-                    and field in self.config["numerical_features"]
-                ):
-                    shape += (2,)
-                new_dict[list_field] = torch.zeros(
-                    shape, dtype=self.inter_feat[field].dtype
-                )
-
-                value = self.inter_feat[field]
-                for i, (index, length) in enumerate(
-                    zip(item_list_index, item_list_length)
-                ):
-                    new_dict[list_field][i][:length] = value[index]
 
         new_data.update(Interaction(new_dict))
         self.inter_feat = new_data
