@@ -98,14 +98,13 @@ class FEARec(SequentialRecommender):
         self.apply(self._init_weights)
 
     def get_same_item_index(self, dataset):
-        same_target_index = {}
         target_item = dataset.inter_feat[self.ITEM_ID].numpy()
 
-        for index, item_id in enumerate(target_item):
-            all_index_same_id = np.where(target_item == item_id)[0]
-            same_target_index[item_id] = all_index_same_id
+        # A stable sort puts the rows of each item next to each other, in ascending order.
+        sorted_index = np.argsort(target_item, kind="stable")
+        item_ids, start = np.unique(target_item[sorted_index], return_index=True)
 
-        return same_target_index
+        return dict(zip(item_ids, np.split(sorted_index, start[1:])))
 
     def _init_weights(self, module):
         """Initialize the weights"""
@@ -199,32 +198,27 @@ class FEARec(SequentialRecommender):
 
     def calculate_loss(self, interaction):
         same_item_index = self.same_item_index
-        sem_pos_lengths = []
-        sem_pos_seqs = []
-        dataset = self.dataset
-        target_items = interaction[self.ITEM_ID]
-        for i, item_id in enumerate(target_items):
-            item_id = item_id.item()
-            targets_index = same_item_index[item_id]
-            lens = len(targets_index)
-            if lens == 0:
-                print("error")
-            remaining_indices = targets_index.copy()
-            while len(remaining_indices) > 0:
+        all_item_seqs = self.dataset.inter_feat[self.ITEM_SEQ]
+        all_item_seq_lens = self.dataset.inter_feat[self.ITEM_SEQ_LEN]
+        cur_item_seqs = interaction[self.ITEM_SEQ].cpu()
+        sem_pos_index = []
+        for cur_item_seq, item_id in zip(
+            cur_item_seqs, interaction[self.ITEM_ID].tolist()
+        ):
+            remaining_indices = same_item_index[item_id]
+            while True:
                 sample_index = random.choice(remaining_indices)
-                remaining_indices = remaining_indices[remaining_indices != sample_index]
-                cur_item_list = interaction[self.ITEM_SEQ][i].to("cpu")
-                sample_item_list = dataset.inter_feat[self.ITEM_SEQ][sample_index]
-                are_equal = torch.equal(cur_item_list, sample_item_list)
-                sample_item_length = dataset.inter_feat[self.ITEM_SEQ_LEN][sample_index]
-
-                if not are_equal or len(remaining_indices) == 0:
-                    sem_pos_lengths.append(sample_item_length)
-                    sem_pos_seqs.append(sample_item_list)
+                if len(remaining_indices) == 1 or not torch.equal(
+                    cur_item_seq, all_item_seqs[sample_index]
+                ):
                     break
+                # Popular items have many rows, so only filter them after a rejection.
+                remaining_indices = remaining_indices[remaining_indices != sample_index]
+            sem_pos_index.append(sample_index)
 
-        sem_pos_lengths = torch.stack(sem_pos_lengths).to(self.device)
-        sem_pos_seqs = torch.stack(sem_pos_seqs).to(self.device)
+        sem_pos_index = torch.from_numpy(np.array(sem_pos_index))
+        sem_pos_lengths = all_item_seq_lens[sem_pos_index].to(self.device)
+        sem_pos_seqs = all_item_seqs[sem_pos_index].to(self.device)
 
         interaction.update(
             Interaction({"sem_aug": sem_pos_seqs, "sem_aug_lengths": sem_pos_lengths})
